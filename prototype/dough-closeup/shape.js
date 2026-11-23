@@ -196,7 +196,7 @@ function shapeDraw(g, sx, sy, now) {
   if (t >= total) { shapeSt.fig = null; return; }
   const alpha = t < SHAPE_FADE_IN ? t / SHAPE_FADE_IN : t < SHAPE_FADE_IN + SHAPE_HOLD ? 1 : 1 - (t - SHAPE_FADE_IN - SHAPE_HOLD) / SHAPE_FADE_OUT;
   const M = F.map, sn = F.snap, k = sn.map, N = SHAPE_N;
-  g.save(); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(1, 1.5 * sx);
+  g.save(); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(1.2, 2 * sx);
   let seed = 0; for (const ch of F.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 - 0.5; };
   for (let pass = 0; pass < 2; pass++) {
