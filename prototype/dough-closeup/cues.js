@@ -12,7 +12,10 @@
    — обе стороны готовы (приговор «хруст», тот же fryVerdict, что у строки и у Сом) или горит: кольцо на
      середине роти и пунктирная стрелка на стол — «бери за середину и снимай»;
    — роти на доске, не нарезан: намеченные пунктиром резы от края до края (один вдоль, два поперёк; сделанный
-     рез свою линию снимает) и, пока нет ни одного реза, нож справа от доски у конца линии «вдоль».
+     рез свою линию снимает) и, пока нет ни одного реза, нож справа от доски у конца линии «вдоль»;
+   — роти нарезан и лежит на лотке: кольцо на его середине (там его берут) и пунктирная дуга вверх — к тёте Сом,
+     если она ждёт роти, иначе к стойке. Конец дуги — там, где окажется САМ роти: в руке он идёт впереди пальца
+     (stand.js: serveAim) и висит над прицелом на CARRY_ABOVE_CSS, так что палец остаётся ниже конца дуги.
    Все места считаются от самого роти (dish.hull, dishPose) и от мест вечера (eveGeo): тава, стол и доска
    переедут — подсказки переедут вместе с ними. Чисел механики здесь нет. */
 
@@ -21,7 +24,7 @@ const CUE_IN_S = 0.6;             // подсказка проступает з�
 const CUE_CHALK = "#fff6dc", CUE_SHADE = "#4a2c1a";   // мел и его тёмный край: штрих читается и на стали, и на светлом столе утра, и на тесте
 // Слова служебной строки, которые в облике мелками заменены рисунком (начало строки). В режиме стенда они остаются.
 const CUE_BLADE = "#eef1ea";      // клинок ножа — светлая сталь: виден на столе любого часа и на доске
-const CUE_QUIET = ["режь от края до края", "ещё рез", "теперь поперёк", "ещё один рез", "поджарилось"];
+const CUE_QUIET = ["режь от края до края", "ещё рез", "теперь поперёк", "ещё один рез", "поджарилось", "нарезано"];
 
 let cueAt = 0, cueFingers = 0, cueMouse = false;   // последнее касание экрана, пальцев на экране, кнопка мыши
 let cueSeen = {};                                  // когда проступила каждая подсказка (для плавного появления)
@@ -42,7 +45,11 @@ function cueWants(){
   if(!dish || !dish.hull || dish.hull.length < 3 || dishGesture || dishFlight || dishMove || dishTwist || dishBack) return null;
   const now = performance.now();
   if(cueFingers > 0 || cueMouse || now - Math.max(cueAt, eveIdleAt) < CUE_MS) return null;
-  if(dish.mode === "cut") return dish.cutBounds && !cutEnough() ? { cut:true } : null;
+  if(dish.mode === "cut"){
+    if(!dish.cutBounds) return null;
+    if(!cutEnough()) return { cut:true };
+    return dish.tray && dish.cutCenter ? { serve:true } : null;      // нарезан и съехал на лоток: неси
+  }
   if(dish.mode !== "fold" || phase !== "PAN" || !dish.thermal || !envelopeDone()) return null;
   if(now - cueFry.at > 250 || cueFry.faces !== dish.faces){
     const b = dishSideMean("cook", "contactWeights"), t = dishSideMean("cook", "topWeights"), v = fryVerdict(b, t, +dishCrisp.toFixed(1));
@@ -183,12 +190,12 @@ function cueKnife(u){
 // ─────────────────────────── кадр (evening.js зовёт рядом с кольцом; g — холст кадра, G — eveGeo())
 function cueDraw(g, sx, sy, G){
   const now = performance.now(), W = cueWants(), u = G.u;
-  const al = { steam:cueFade("steam", W && W.steam, now), flip:cueFade("flip", W && W.flip, now), take:cueFade("take", W && W.take, now), cut:cueFade("cut", W && W.cut, now) };
+  const al = { steam:cueFade("steam", W && W.steam, now), flip:cueFade("flip", W && W.flip, now), take:cueFade("take", W && W.take, now), cut:cueFade("cut", W && W.cut, now), serve:cueFade("serve", W && W.serve, now) };
   if(dish && dish.mode === "fold") cueCorner(!!(W && W.flip));
   cueShown = null;
   if(!W || typeof g.setLineDash !== "function") return;
   const S = cueScreen(), hull = dish.hull.map(S), B = cueBox(hull), breath = 0.80 + 0.12*Math.sin(now/1000*2.2);
-  const shown = cueShown = { steam:!!W.steam, flip:null, take:null, cut:null };
+  const shown = cueShown = { steam:!!W.steam, flip:null, take:null, cut:null, serve:null };
   g.save(); g.lineCap = "round"; g.lineJoin = "round";
   if(dish.mode === "fold" && panKnock) g.translate(0, -panKnock*sy);   // стук Сом: роти подпрыгнул — рисунок вместе с ним
   if(W.steam) cueSteam(g, sx, sy, B, u, al.steam);
@@ -225,7 +232,39 @@ function cueDraw(g, sx, sy, G){
       shown.cut.knife = { x:tip.x + Math.cos(ang)*40*u, y:tip.y + Math.sin(ang)*40*u };
     }
   }
+  if(W.serve){
+    const P = cueServePath(G, S(dish.cutCenter), B, u);
+    cueRing(g, sx, sy, P.ring, u, al.serve*breath);
+    cueArrow(g, sx, sy, P.pts, u, al.serve*breath);
+    shown.serve = { at:{ x:P.ring.x, y:P.ring.y }, from:P.pts[0], to:P.pts[P.pts.length - 1], som:P.som, aim:P.aim };
+  }
   g.restore();
+}
+
+// ─────────────────────────── подача: дуга от середины нарезанного роти вверх
+// Куда роти долетает: к тёте Сом, если она за стойкой и ждёт роти (те же условия, что у guestTakes), — ей в руки:
+// низ её рамки, но на 14 px выше нижней границы зоны «ей» (guestSlot().zone.y1), чтобы роти, донесённый чуть
+// ниже конца стрелки, всё равно попал к ней; тогда сам роти встаёт у её груди, а не на лице. Иначе — середина высоты стойки, по горизонтали на полпути от роти к середине стойки.
+// Это точка ПРИЦЕЛА (по ней stand.js решает, кому роти отдан); сам роти нарисован выше прицела на CARRY_ABOVE_CSS —
+// туда и ведёт стрелка: игрок ведёт картинку роти к концу дуги, палец при этом идёт ниже (serveAim, SERVE_LEAD).
+function cueServePath(G, c, B, u){
+  const som = typeof GST !== "undefined" && GST.here && !GST.gone && typeof gAnswer !== "undefined" && gAnswer <= 0
+    && GST.answers.length < 2 && typeof guestSlot === "function";
+  let aim;
+  if(som){ const Sl = guestSlot(G); aim = { x:Sl.x0 + Sl.w/2, y:Math.max(Sl.y0 + Sl.h*0.6, Math.min(Sl.y0 + Sl.h*0.9, Sl.zone.y1 - 14*u)) }; }
+  else { const C = G.counter; aim = { x:(c.x + (C.x0 + C.x1)/2)/2, y:(C.y0 + C.y1)/2 }; }
+  const lift = (typeof CARRY_ABOVE_CSS !== "undefined" ? CARRY_ABOVE_CSS : 40)*u;
+  const tip = { x:aim.x, y:Math.max(6*u, aim.y - lift) };
+  const ring = { x:c.x, y:c.y, rx:Math.min(22*u, (B.x1 - B.x0)*0.22), ry:Math.min(14*u, (B.y1 - B.y0)*0.24) };
+  // дуга: выходит из-над кольца вверх и выгибается наружу (от середины кадра), к концу — прямо на цель
+  const from = { x:c.x, y:c.y - ring.ry - 9*u }, side = c.x >= G.W/2 ? 1 : -1;
+  const ctl = { x:(side > 0 ? Math.max(from.x, tip.x) : Math.min(from.x, tip.x)) + side*40*u, y:(from.y + tip.y)/2 - 0.15*(from.y - tip.y) };
+  const pts = [];
+  for(let i=0;i<=14;i++){
+    const f = i/14, a = (1 - f)*(1 - f), b = 2*f*(1 - f), d = f*f;
+    pts.push({ x:a*from.x + b*ctl.x + d*tip.x, y:a*from.y + b*ctl.y + d*tip.y });
+  }
+  return { ring, pts, som, aim };
 }
 
 // Что видно сейчас и где, в CSS px окна — для проверок касаниями.
@@ -236,6 +275,7 @@ function cueSpots(){
     steam:!!(s && s.steam), corner:!!(cornerLift && cornerLift.cue),
     flip:s && s.flip ? { from:c(s.flip.from), to:c(s.flip.to) } : null,
     take:s && s.take ? { at:c(s.take.at), from:c(s.take.from), to:c(s.take.to) } : null,
+    serve:s && s.serve ? { at:c(s.serve.at), from:c(s.serve.from), to:c(s.serve.to), aim:c(s.serve.aim), som:s.serve.som } : null,
     cut:s && s.cut ? { lines:s.cut.lines.map(q => ({ a:c(q.a), b:c(q.b), along:q.along })), knife:c(s.cut.knife) } : null };
 }
 
