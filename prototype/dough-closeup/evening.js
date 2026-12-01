@@ -26,7 +26,6 @@
 const EVE_KEY = "roti_evening", EVE_VERSION = 1, EVE_BALLS = 3;
 const EVE_WAKE_IDLE_MS = 5*60*1000; // экран держится включённым столько после последнего касания или события вечера
 const EVE_IDLE_HINT_MS = 6000;      // подсказка «шарик в миске» / «накрой крышкой» — только если она стоит
-const EVE_TOP_MIN = 0.30;           // место, гостья и стойка занимают не меньше этой доли высоты кадра (портрет)
 const EVE_LID_ON = 0.6;             // крышка легла, если её середина ближе этой доли радиуса тавы к центру
 const EVE_SKY = ["#5b4a55", "#40384a", "#292838", "#14141d"];   // сумерки → вечер → поздний вечер → ночь
 const EVE_COUNT = ["ни одного", "один", "два", "три"];
@@ -193,29 +192,17 @@ function eveNewEvening(from){
 // Всё считается от тавы и рабочей зоны стенда: над тавой — небо и стойка, под тестом — миска.
 function eveGeo(){
   const W = cv.width, H = cv.height, r = cv.getBoundingClientRect(), u = W / Math.max(1, r.width);
-  // Одной рукой (#116): пока на таве лежит лист, стол с тавой съезжает к пальцу на drop px (stand.js: panDrop).
-  // Тава (pan) едет с ним; стойка, радио на ней, место и гостья — следом (ниже: counter, sky, shift); миска, место
-  // теста, тетрадь, навес и лампа стоят. Раскладка (A) считается от тавы на её обычном месте.
-  const drop = typeof panDrop === "number" ? panDrop : 0;
   const pan = { x:prX(panC.x, panC.y), y:prY(panC.x, panC.y) };
-  const wz = zone("work"), work = { x:prX(wz.cx, wz.cy), y:prY(wz.cx, wz.cy) - drop };
-  const A = Math.max(72*u, pan.y - drop - PAN_R*TILT*1.16);       // свободная полоса над тавой
-  // Короткий экран (Safari с панелями 390×664, iPhone SE 375×548): раньше сжимался только верх — место, стойка и
-  // гостья (на 548 px она была ростом 30 px). Теперь верх держит не меньше EVE_TOP_MIN высоты кадра: стойка встаёт
-  // ниже и закрывает дальний борт пустой тавы; когда на таве лист, тава съезжает к пальцу и видна целиком.
-  // short — насколько экран короток (0…1): миска при этом опускается к самому низу, из-под растянутого листа.
-  const stack = typeof stackedLayout === "function" && stackedLayout();
-  const top0 = stack ? Math.max(A*0.92, H*EVE_TOP_MIN) : A*0.92;                     // нижний край стойки, пока на таве пусто
-  const top1 = stack ? Math.max(H*EVE_TOP_MIN, (A + drop)*0.92) : A*0.92, shift = top1 - top0;   // сейчас; shift — на сколько стойка съехала
-  const short = Math.max(0, Math.min(1, (top0 - A*0.92)/(20*u)));
-  const sky = { y0:0, y1:A*0.50 + shift };
+  const wz = zone("work"), work = { x:prX(wz.cx, wz.cy), y:prY(wz.cx, wz.cy) };
+  const A = Math.max(72*u, pan.y - PAN_R*TILT*1.16);       // свободная полоса над тавой
+  const sky = { y0:0, y1:A*0.50 };
   // Стойка: 30 % полосы; на низком экране (полоса уже 300 px) тоньше, до 40 px — место над ней нужно
   // гостье (шаг 2: на 375×667 её рамка была 100×91 px). Нижний край стойки не двигается.
   const chOld = A >= 300*u ? A*0.30 : Math.min(A*0.30, Math.max(40*u, A*0.30 - (300*u - A)*0.55));
   // Одной рукой (#114, #116): стойка низкая — борт тика 30–44 px вместо плиты в четверть экрана (на 390×844 было
   // 95 px, стало 43). Нижний край по-прежнему на месте; освободившаяся высота — месту и гостье, над ними навес.
   const ch = Math.min(chOld, Math.max(30*u, Math.min(44*u, A*0.135)));
-  const counter = { x0:W*0.04, x1:W*0.96, y0:top1 - ch, y1:top1 };
+  const counter = { x0:W*0.04, x1:W*0.96, y0:A*0.92 - ch, y1:A*0.92 };
   // Навес тележки: полосы во всю ширину у верхнего края, зубцы вниз (crayon.js рисует; в прежнем облике его нет).
   const ah = Math.max(22*u, Math.min(46*u, A*0.145));
   const awn = { y1:ah, drop:ah*0.24, n:Math.max(5, Math.round(W/(44*u))) };
@@ -224,12 +211,15 @@ function eveGeo(){
   const radio = { x0:counter.x0 + 8*u, y1:counter.y0 + 3*u, w:40*u, h:24*u };
   radio.y0 = radio.y1 - radio.h; radio.x = radio.x0 + radio.w/2; radio.y = radio.y0 + radio.h/2; radio.hit = 32*u;
   // сборка 105: миска на 24 px выше — нижний её край попадал в полосу «домой» айфона (нижние 34 pt)
-  const bowl = { x:work.x, y:H - (64 - 30*short)*u, rx:62*u, ry:24*u };   // короткий экран: полоски «домой» под страницей нет (панель Safari, кнопка SE) — миска ниже
+  // Одной рукой (#116): на коротком экране (Safari с панелями 390×664, iPhone SE 375×548 — кадр шире 1 : 1,76) полоски
+  // «домой» под страницей нет (под ней панель Safari или кнопка SE) — миска на 30 px ниже, из-под растянутого листа.
+  const short = Math.max(0, Math.min(1, (1.76 - H/W)/0.06));
+  const bowl = { x:work.x, y:H - (64 - 30*short)*u, rx:62*u, ry:24*u };
   const lidR = PAN_R*1.08;                              // крышка закрывает плиту с бортом: ни лист, ни маргарин из-под неё не торчат
   const lump = { x:work.x, y:work.y, r:34*u };
   // Тетрадь лежит на столе справа от миски, под большим пальцем (была у радио на стойке, 190 px от верха).
   const note = { w:44*u, h:30*u, x:Math.min(W - 40*u, bowl.x + bowl.rx + 46*u), y:bowl.y - 3*u };
-  return { W, H, u, pan, work, A, sky, counter, lamp, radio, bowl, lidR, lump, awn, note, drop:shift };
+  return { W, H, u, pan, work, A, sky, counter, lamp, radio, bowl, lidR, lump, awn, note };
 }
 function evePt(cx, cy){
   const r = cv.getBoundingClientRect();

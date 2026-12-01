@@ -262,10 +262,12 @@ test('N2', 'a touch on the notebook opens the sheet, a touch anywhere closes it;
   tap(h, E.radio); assert.equal(h.nodes.get('radioSheet').hidden, false); assert.equal(h.n().open, 0);
   tap(h, S.item); assert.equal(h.n().open, 0, 'under the radio sheet the notebook is silent');
   h.nodes.get('evClose').fire('click');
-  // a touch between the radio and the notebook goes to the nearer one
-  const mid = (E.radio.x + S.item.x) / 2;
-  tap(h, { x: mid + 3, y: S.item.y }); assert.equal(h.n().open, 1); tap(h, E.work); assert.equal(h.n().open, 0);
-  tap(h, { x: mid - 3, y: S.item.y }); assert.equal(h.n().open, 0); assert.equal(h.nodes.get('radioSheet').hidden, false);
+  // one hand (#116): the notebook lies on the table by the bowl, far below the radio on the counter, so the old
+  // «a touch between the radio and the notebook goes to the nearer one» has nothing between them to split. What stays:
+  // a touch at the edge of its spot (a thumb is not exact) still opens it, and a touch on the radio is the radio's.
+  assert.ok(S.item.y - E.radio.y > 200, `the notebook is far below the radio (${(S.item.y - E.radio.y).toFixed(0)} px)`);
+  tap(h, { x: S.item.x + 12, y: S.item.y + 10 }); assert.equal(h.n().open, 1, 'the edge of its spot opens it'); tap(h, E.work); assert.equal(h.n().open, 0);
+  tap(h, E.radio); assert.equal(h.n().open, 0); assert.equal(h.nodes.get('radioSheet').hidden, false);
   h.nodes.get('evClose').fire('click');
   // open over a ball in work: the table, the bowl and the tava do not answer
   stretched(h);
@@ -541,13 +543,17 @@ test('N7', 'screen wake lock: asked when the lamp is lit, asked again after the 
   return { summary: `asked ${W.asked.length} times (lamp, back from hidden, next evening), released ${W.released}; refusals survived ${refused}` };
 });
 
-test('N8', '390×844 and 375×667: the notebook lies on the counter clear of the radio and of Som, the sheet and its cells stay inside the canvas, everything draws', () => {
+test('N8', '390×844 and 375×667: the notebook lies on the table right of the bowl, in the lower third (one hand, #116), the sheet and its cells stay inside the canvas, everything draws', () => {
   const out = [];
   for (const [w, hh] of [[390, 844], [375, 667]]) {
     const h = nb({ w, hh, storage: saveWith([pastEvening(1, 3)]) }); light(h);
     const S = h.n(), E = h.spots(), G = h.gs();
-    assert.ok(S.itemBox.x >= E.radio.x + 20 && S.itemBox.x + S.itemBox.w <= G.slot.x, `the notebook sits between the radio and her picture (${S.itemBox.x.toFixed(0)}…${(S.itemBox.x + S.itemBox.w).toFixed(0)}, slot from ${G.slot.x.toFixed(0)})`);
-    assert.ok(S.itemBox.y + S.itemBox.h <= E.counter.y, 'it stands on the top edge of the counter');
+    // one hand (#116, decision 23.11 — everything the thumb needs in the lower two thirds): the notebook left the
+    // counter (190 px from the top on 390×844) and lies on the table right of the bowl, clear of the bowl and of the screen edge
+    const B = E.bowl, rx = h.run('eveGeo().bowl.rx') * w / h.run('cv.width');
+    assert.ok(S.itemBox.y > hh * 2 / 3, `the notebook is in the lower third (${S.itemBox.y.toFixed(0)} of ${hh})`);
+    assert.ok(S.itemBox.x >= B.x + rx + 8 && S.itemBox.x + S.itemBox.w <= w - 8, `right of the bowl, inside the screen (${S.itemBox.x.toFixed(0)}…${(S.itemBox.x + S.itemBox.w).toFixed(0)}, bowl to ${(B.x + rx).toFixed(0)})`);
+    assert.ok(S.itemBox.y + S.itemBox.h <= hh - 8, 'not under the bottom edge');
     assert.ok(S.itemBox.w >= 28 && S.itemBox.h >= 20);
     tap(h, S.item); h.frames(20); tap(h, h.n().prev);
     const O = h.n();

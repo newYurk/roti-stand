@@ -385,8 +385,12 @@ test('P6', 'one hand (#116): the roti in the hand is drawn at 60 % and hangs 40 
     let s = shown(h); const up0 = at.y - s.y;
     assert.ok(Math.abs(s.k - 0.6) < 1e-6, `drawn at 60 % (${s.k})`);
     assert.ok(Math.abs(up0 - 40) < 1.5 && Math.abs(at.x - s.x) < 1.5, `at the grab height it hangs 40 px above the finger (${up0.toFixed(1)} px up, ${(s.x - at.x).toFixed(1)} px aside)`);
-    at = go(h, at, { x: B.c.x, y: line + 20 }); s = shown(h); const up1 = at.y - s.y;
+    // the finger to the height that puts the AIM 20 px under the counter (between the counter and the far rim of the
+    // tava). 20 px of the FINGER under the finger line would put the aim 55 px under the counter — over the middle
+    // of the tava, where the roti goes back to fry (build 88) instead of back on the tray (the WIP run failed so).
+    at = go(h, at, { x: B.c.x, y: h.run(`serveFingerY(${cb + 20})`) }); s = shown(h); const up1 = at.y - s.y;
     assert.ok(Math.abs(up1 - 40 - 1.75 * (B.c.y - at.y)) < 1.5, `above the grab point it runs ahead: 40 px + 1.75 × the rise (${up1.toFixed(1)} px up at a rise of ${(B.c.y - at.y).toFixed(0)})`);
+    assert.ok(at.y > line, `the finger is below the finger line of the counter (${at.y.toFixed(0)} > ${line.toFixed(0)})`);
     h.touch('end', 't1', at.x, at.y); h.frames(30);
     assert.equal(h.eve().rotiDone, 0, 'the aim is still below the counter: not served'); assert.equal(h.run('dish.mode'), 'cut', 'the roti is back on the tray');
     assert.equal(h.run('dish.tray'), true);
@@ -396,7 +400,7 @@ test('P6', 'one hand (#116): the roti in the hand is drawn at 60 % and hangs 40 
     h.touch('end', 't1', at.x, at.y); h.frames(30);
     assert.equal(h.eve().rotiDone, 1, 'the aim over the counter: served');
     assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);
-    out.push(`${w}×${hh}: ×${s.k.toFixed(2)}, ${up0.toFixed(1)} px above the finger at the grab height, ${up1.toFixed(0)} px ahead at the line; counter bottom ${cb.toFixed(0)}, finger line ${line.toFixed(0)}: 20 px below → not served, 6 px above → served`);
+    out.push(`${w}×${hh}: ×${s.k.toFixed(2)}, ${up0.toFixed(1)} px above the finger at the grab height, ${up1.toFixed(0)} px ahead at the line; counter bottom ${cb.toFixed(0)}, finger line ${line.toFixed(0)}: aim 20 px under the counter → not served, finger 6 px above the line → served`);
   }
   return { summary: out.join(' · ') };
 });

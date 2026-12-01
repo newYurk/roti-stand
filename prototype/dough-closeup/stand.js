@@ -145,10 +145,7 @@ function prX(x, y){
   const k = 1 + ((y - cvHor)/cvH) * PERSP;
   return cvW*0.5 + (x - cvW*0.5) * k;
 }
-// Одной рукой (#116): panDrop — на сколько px холста весь стол (тава с листом на ней) сейчас сдвинут вниз, к пальцу.
-// Сдвиг живёт только здесь и в unproject: всё, что стоит в координатах стола, едет вместе, касания попадают туда же.
-let panDrop = 0;
-function prY(x, y){ return cvHor + (y - cvHor) * TILT + panDrop; }
+function prY(x, y){ return cvHor + (y - cvHor) * TILT; }
 // Сборка 98 (скорость 2): Math.hypot(a,b) без вызова встроенной функции — тот же алгоритм V8 (деление на больший
 // модуль, сумма квадратов, корень, умножение), поэтому бит в бит то же число (проверено на 2·10⁷ парах в Node
 // и в Chrome: runs/merge-perf2/bench). В горячих циклах физики вызов Math.hypot стоил больше самой арифметики.
@@ -160,7 +157,6 @@ function hyp(a, b){
   const r = n / m; return Math.sqrt(1 + r*r) * m;
 }
 function unproject(sx, sy){
-  sy -= panDrop;
   const h = horizon(), wy = h + (sy - h)/TILT;
   const k = 1 + ((wy - h)/cv.height) * PERSP;
   return { x: cv.width*0.5 + (sx - cv.width*0.5)/k, y: wy };
@@ -316,7 +312,6 @@ function layoutPan(){
   // честное: полуширина роти НА ТАВЕ — это targetR, умноженный на перспективу, а не сам
   // targetR (лист рисуется поузловой проекцией, а тава — эллипсом от PAN_R без множителя).
   const pz = zone("pan"), wz = zone("work");
-  const dropNow = panDrop; panDrop = 0;                // раскладка считается без сдвига «тава под рукой»
   const RIM = 1.08, pad = Math.min(cv.width, cv.height) * 0.02;
   const kAt = (ty)=> 1 + ((ty - horizon())/cv.height) * PERSP;
   let cxS, cyS;
@@ -328,8 +323,11 @@ function layoutPan(){
       // Тава берёт всё, что даёт кадр: в портрете упор идёт в ШИРИНУ, и борт встаёт
       // в pad от края. Потолок 1,45 — чтобы на нестандартно вытянутом экране тава не
       // раздулась вокруг крошечного роти.
+      // Одной рукой (#116): в рамке вечера над тавой остаётся полоса места, гостьи и стойки не ниже eveFit.need
+      // (короткий экран — см. eveFitUpdate); тава под неё уменьшается, а лист — вместе с тавой (sheetSpan).
+      const need = eveningOn() && !frameOn ? eveFit.need : 0;
       PAN_R = Math.max(8, Math.min(rotiHalf*1.45, (cv.width*0.5 - pad)/RIM,
-                                   room*0.5/(TILT*RIM)));
+                                   room*0.5/(TILT*RIM), need ? (doughTop - pad*2 - need)/(TILT*(RIM + 1.16)) : Infinity));
       cxS = cv.width*0.5;
       cyS = doughTop - pad*2 - PAN_R*TILT*RIM;
     } else {
@@ -347,28 +345,6 @@ function layoutPan(){
     panC = c;
     PAN_R = frameX(FRAME.pan.rx) - frameX(0);
   }
-  panDrop = dropNow;
-}
-// ─── Тава под рукой (одной рукой, #116; решение 23.11 — всё нужное пальцу в нижних двух третях экрана)
-// Пока лист или сложенный роти лежит на таве, место теста под ней пустует, а тава стоит в середине кадра: до её
-// дальнего борта, масла и верхней складки большой палец не достаёт. Поэтому на время жарки взгляд поднимается от
-// теста к таве: весь стол с тавой съезжает вниз, пока ближний борт тавы не подойдёт к середине места теста
-// (запас PAN_DROP_GAP_CSS: роти по-прежнему снимают туда, где лежало тесто, — это место остаётся столом) и не
-// зайдёт на миску. Стойка, место и гостья едут следом (evening.js: eveGeo), навес и лампа стоят. Роти ушёл на доску
-// (или на таве пусто) — всё возвращается. Только в рамке вечера и только в портрете; в режиме стенда, в альбоме
-// и в рамах-картинках сдвига нет. Числа стартовые.
-const PAN_DROP_GAP_CSS = 14, PAN_DROP_RATE = 9;        // запас до середины места теста; скорость подхода, 1/с (95 % за треть секунды)
-function panDropGoal(){
-  if(!eveningOn() || frameOn || !stackedLayout()) return 0;
-  if(!(dish ? dish.mode==="fold" : phase==="PAN")) return 0;
-  const wz=zone("work"), u=cv.width/Math.max(1,cv.getBoundingClientRect().width), rim=PAN_R*TILT*1.08;
-  let room=(wz.cy-panC.y)*TILT-rim-PAN_DROP_GAP_CSS*u;  // экранный путь от середины тавы до середины места теста минус борт
-  if(typeof eveGeo==="function"){ const G=eveGeo(), home=G.pan.y-panDrop; room=Math.min(room,G.bowl.y-G.bowl.ry-8*G.u-(home+rim)); }
-  return Math.max(0,room);
-}
-function panDropUpdate(dt){
-  const goal=panDropGoal(), d=goal-panDrop;
-  panDrop=Math.abs(d)<0.5 ? goal : panDrop+d*Math.min(1,dt*PAN_DROP_RATE);
 }
 
 // ─────────────────────────── проба конверта и нарезки (#20 / #53)
@@ -4764,10 +4740,41 @@ let flatH = null;                              // карта нажима: 1 т�
 // вечернем экране с глубоким столом лист выходил крупнее сковороды (сборка 41).
 function sheetSpan(z){
   const s = Math.min(z.w, z.h);
-  if(!frameOn) return s;
+  if(!frameOn) return s * eveFitUpdate(s).k;
   layoutPan();                                   // в раме тава от листа не зависит
   const k = 1 + ((panC.y - horizon())/cv.height) * PERSP;
   return Math.min(s, PAN_R / (1.25 * k * TARGET_FRAC));
+}
+// ─── Короткий экран в рамке вечера (одной рукой, #116; комментарий 01.12 о Safari)
+// Видимая область Safari на iPhone с панелями — около 390×664, на iPhone SE 2 — 375×548. Тава и лист считались
+// от ширины, поэтому на коротком экране сжимался только верх: место, стойка и гостья (на 548 px она была ростом
+// 42 px, полоса над тавой — 110 px). Теперь высота делится честно: полоса над тавой (небо с местом, гостья,
+// стойка, eveGeo().A) держит не меньше EVE_TOP_MIN высоты кадра, а тава и лист уменьшаются ВМЕСТЕ, в той же
+// пропорции, что у них была бы без этого условия (тава не становится уже роти). На 390×844 условие не действует
+// (полоса и так 38 % кадра) и на 375×667 (30 %) — там ничего не меняется. Лист меньше не дальше чем до EVE_FIT_MIN; если и так не
+// хватает, уступает полоса. Только рамка вечера в портрете; стенд (?dev), альбом и рамы-картинки — как были.
+const EVE_TOP_MIN = 0.29, EVE_FIT_MIN = 0.70;      // 0,29: на 375×667 (экран проверок) полоса 199 px — условие не действует
+let eveFit = { key:"", k:1, need:0 };
+function eveFitUpdate(s){
+  if(!(eveningOn() && !frameOn && stackedLayout())){ eveFit = { key:"", k:1, need:0 }; return eveFit; }
+  const key = cv.width + "x" + cv.height + ":" + Math.round(s);
+  if(eveFit.key === key) return eveFit;
+  const keep = [targetR, panC, PAN_R], kAt = ty => 1 + ((ty - horizon())/cv.height)*PERSP;
+  const fits = () => PAN_R >= ratio0*targetR*kAt(panC.y) - 0.5;
+  eveFit = { key:"", k:1, need:0 };
+  targetR = s*TARGET_FRAC; layoutPan();                              // без условия: какая пропорция тавы к роти
+  const ratio0 = PAN_R/(targetR*kAt(panC.y));
+  eveFit.need = cv.height*EVE_TOP_MIN;
+  let k = 1;
+  for(;;){
+    targetR = s*TARGET_FRAC*k; layoutPan();
+    if(fits() || k <= EVE_FIT_MIN) break;
+    k = Math.max(EVE_FIT_MIN, Math.round((k - 0.01)*100)/100);
+  }
+  if(!fits()){ eveFit.need = 0; layoutPan(); eveFit.need = prY(panC.x, panC.y) - PAN_R*TILT*1.16; }   // предел: уступает полоса
+  targetR = keep[0]; panC = keep[1]; PAN_R = keep[2];
+  eveFit.key = key; eveFit.k = k;
+  return eveFit;
 }
 function build(){
   runTuneAtBuild = { ...TUNE };
@@ -8578,7 +8585,6 @@ function loopBody(now){
   else if(real < 1 && real > worst) worst = real;
   else if(real >= 1) paused++;   // пауза вкладки не «просадка»: считаем отдельно, но не прячем
   try{
-    panDropUpdate(dt);
     step(dt);
     audioFrame();
     if (typeof bananaUpdate === "function") bananaUpdate(dt);
