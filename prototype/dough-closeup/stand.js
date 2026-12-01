@@ -4702,6 +4702,8 @@ function drawDish(g,sx,sy){
       g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x,b.y); g.stroke(); g.restore();
     }
   } else if(cutFade && dish.mode!=="cut") cutFade=null;
+  // Сборка 103 (#105): фигура в разведённых кусках — всё в shape.js; здесь только вызов.
+  if(typeof shapeFrame==="function" && dish.mode==="cut" && !moving && !slide && faces===dish.faces) shapeFrame(g,screen,faces,sx,sy);
 }
 
 // ─────────────────────────── построение листа
@@ -8636,7 +8638,7 @@ function loopBody(now){
     `${dish ? dishStatus() : phase==="PAN" ? "тава · сушка "+md.toFixed(2)+" · цвет "+mc.toFixed(2) : "стол"}  мах: ${lastDecision}` +
     `${tossTry ? "  перенесено "+tossOk+" из "+tossTry : ""}  ` +
     `лист ${fillNow>0 || (phase==="TABLE" && stepNo>=2 && !dish) ? pct+"%" : "—"}${ready}${ragged}  жестов ${gestures.length}  ` +
-    `[касаний ${rawTouch||"нет"} · указателей ${rawPointer||"нет"} · до теста ↓${dbgDown} ↔${dbgMove} · ${dbgKind} · сбоев ${loopErrs}${dish?` · пальцев на поле ${dishTouches.size} · поворот: ${dishTwist ? dishTwist.input+" "+Math.round(dishTwist.angle*180/Math.PI)+"°" : twistDbg.last}${twistDbg.gestures?" · жестов Safari "+twistDbg.gestures:""}${twistDbg.cancels?" · отмен касаний "+twistDbg.cancels:""}`:""}]  ` +
+    `[касаний ${rawTouch||"нет"} · указателей ${rawPointer||"нет"} · до теста ↓${dbgDown} ↔${dbgMove} · ${dbgKind} · сбоев ${loopErrs}${dish?` · пальцев на поле ${dishTouches.size} · поворот: ${dishTwist ? dishTwist.input+" "+Math.round(dishTwist.angle*180/Math.PI)+"°" : twistDbg.last}${twistDbg.gestures?" · жестов Safari "+twistDbg.gestures:""}${twistDbg.cancels?" · отмен касаний "+twistDbg.cancels:""}${typeof shapeDbgText==="function"?shapeDbgText():""}`:""}]  ` +
     `${tornAt?"рваный":pressed?"нажато":"—"}  ` +
     `${tuneChanged()?`⚙ ощущение своё (${TUNE.com}/${TUNE.creep}/${TUNE.brk}, исходное ${TUNE_DEFAULT.com}/${TUNE_DEFAULT.creep}/${TUNE_DEFAULT.brk})  `:""}` +
     `${mixedTune?"смешанный лист · для замера «заново»  ":""}` +
