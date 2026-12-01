@@ -298,20 +298,25 @@ function shelfUpdate(dt){
 }
 // Банка: стекло, варенье до уровня (ступени — трети), крышка, наклейка и три риски уровня (3 → 2 → 1 → 0).
 // open — крышка приподнята: варенье в руке.
+// Сборка 105: в облике мелками полка, банка и связка — с рваным краем и контуром (crayon.js), цвета макета H.
+function shelfCR(){ return typeof crayonOn !== "undefined" && crayonOn; }
+function shelfBox(g, x, y, w, h, fill, grain){ if(shelfCR()) crayonRect(g, x, y, w, h, fill, grain); else { g.fillStyle = fill; g.fillRect(x, y, w, h); } }
 function shelfJarDraw(g, sx, sy, x, y, u, level, open, label){
   const w = 10*u, h0 = 19*u;                                // полширины и высота стекла
-  g.fillStyle = SHELF_GLASS; g.fillRect((x - w)*sx, (y - h0)*sy, 2*w*sx, h0*sy);
+  const CR = shelfCR();
+  shelfBox(g, (x - w)*sx, (y - h0)*sy, 2*w*sx, h0*sy, CR ? "#cfd8d2" : SHELF_GLASS);
   const h = h0*Math.max(0, Math.min(1, level/SHELF_JAM));
-  if(h > 0){ g.fillStyle = SHELF_RED; g.fillRect((x - w)*sx, (y - h)*sy, 2*w*sx, h*sy); }
+  if(h > 0){ g.fillStyle = CR ? "#c8352b" : SHELF_RED; g.fillRect((x - w)*sx, (y - h)*sy, 2*w*sx, h*sy); }
   g.fillStyle = SHELF_MARK;                                 // три риски: верх каждой трети
   for(let k = 1; k <= SHELF_JAM; k++){ const my = y - h0*k/SHELF_JAM; g.fillRect((x - w - 1.5*u)*sx, (my - Math.max(0.5, 0.5*u))*sy, (2*w + 3*u)*sx, Math.max(1, 0.8*u*sy)); }
-  g.fillStyle = SHELF_LID; g.fillRect((x - w - 1*u)*sx, (y - (open ? 31 : 23)*u)*sy, (2*w + 2*u)*sx, 5*u*sy);
-  if(label){ g.fillStyle = SHELF_LABEL; g.fillRect((x - 5*u)*sx, (y - 13*u)*sy, 10*u*sx, 6*u*sy); }
+  shelfBox(g, (x - w - 1*u)*sx, (y - (open ? 31 : 23)*u)*sy, (2*w + 2*u)*sx, 5*u*sy, CR ? "#e9c25a" : SHELF_LID);
+  if(label){ g.fillStyle = CR ? "#fbf4e2" : SHELF_LABEL; g.fillRect((x - 5*u)*sx, (y - 13*u)*sy, 10*u*sx, 6*u*sy); }
 }
 // Связка: по банану на роти, веером от одной ножки — видно 2 → 1 → нет.
 function shelfBunchDraw(g, sx, sy, x, y, u, count){
   g.fillStyle = SHELF_YELLOW;
   for(const a of [-0.6, 0.35].slice(0, count)){             // верхушки сходятся у ножки, низы расходятся
+    if(shelfCR()){ crayonBlob(g, (x + Math.sin(a)*9*u)*sx, (y - 8*u - Math.cos(a)*2*u)*sy, 5.5*u*sx, 13*u*sy, "#f2c63c", -a); continue; }
     g.beginPath(); g.ellipse((x + Math.sin(a)*9*u)*sx, (y - 8*u - Math.cos(a)*2*u)*sy, 5.5*u*sx, 13*u*sy, -a, 0, Math.PI*2); g.fill();
   }
   g.fillStyle = "#5a4326"; g.fillRect((x - 3*u)*sx, (y - 24*u)*sy, 4*u*sx, 5*u*sy);
@@ -324,7 +329,7 @@ function shelfDraw(g, sx, sy, G){
   const ban = sTravel && sTravel.gift === "bananas" ? sTravel.before.bananas : SHF.bananas;
   const jam = sTravel && sTravel.gift === "jam" ? sTravel.before.jam : SHF.jam;
   const jar = sTravel && sTravel.gift === "jam" ? sTravel.before.jar : SHF.jar;
-  g.fillStyle = SHELF_GLASS; g.fillRect(S.F.x0*sx, S.F.y*sy, (S.x1 - S.F.x0)*sx, Math.max(1, 3*u*sy));
+  shelfBox(g, S.F.x0*sx, S.F.y*sy, (S.x1 - S.F.x0)*sx, Math.max(1, (shelfCR() ? 5 : 3)*u*sy), shelfCR() ? "#8a5228" : SHELF_GLASS);
   if(ban > 0) shelfBunchDraw(g, sx, sy, S.bunch.x, S.bunch.y, u, ban);
   if(jar) shelfJarDraw(g, sx, sy, S.jar.x, S.jar.y, u, jam, sArmed, true);
   if(SHF.empty) shelfJarDraw(g, sx, sy, S.empty.x, S.empty.y, u, 0, false, false);

@@ -394,10 +394,15 @@ function eveningDraw(g, sx, sy, layer){
     // сборка 85: роти уходит на стойку в бумажном лотке — лоток под ним
     // сборка 91 (ревью 18.11, п. 4): роти на лотке квадратный, как весь вечер (был круглой лепёшкой), и нарезан
     // 2+2, как его подали: квадрат в наклоне стола, тонкие линии резов, тонкая тёмная кромка снизу
+    // сборка 105: в облике мелками на стойке лежит снимок ТВОЕГО роти (тот же, что в тетради: с его жаркой и
+    // сгущёнкой), а не одинаковый значок — значок был золотым, а настоящий роти на доске бледнее
+    const mine = CR && typeof notebookEvening === "function" && typeof nbPic === "function" ? notebookEvening().filter(s => s.to === "counter") : [];
     for(let i=0;i<onCounter;i++){
       const x = cm.x + (i - 1)*66*u;
       box(x - 30*u, cm.y - ry*1.25, 60*u, ry*2.5, K("tray", "#e8dcc2"));
-      eveCounterRoti(g, sx, sy, x, cm.y, 21*u, Math.min(ry*0.95, 21*u*TILT*1.6), u);
+      const im = mine[i] && mine[i].img ? nbPic(mine[i].img) : null;
+      if(im && im.width){ const c = im.width*0.08, hw = 26*u, hh = ry*1.08; g.drawImage(im, c, c, im.width - 2*c, im.height - 2*c, (x - hw)*sx, (cm.y - hh)*sy, 2*hw*sx, 2*hh*sy); }
+      else eveCounterRoti(g, sx, sy, x, cm.y, 21*u, Math.min(ry*0.95, 21*u*TILT*1.6), u);
     }
     // радио
     const R = G.radio;

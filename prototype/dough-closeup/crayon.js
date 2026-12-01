@@ -5,14 +5,14 @@
 // зубец бумаги (как мелок цепляется за крафт). Физика, жесты и раскладка не меняются.
 // Выключить: ?look=old (запоминается на устройстве), включить обратно: ?look=crayon. Час для проверки: ?h=19.5.
 const CRAYON_PH = {
-  morning: { table:"#b7c4c4", line:"#d4e8ea", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24" },
-  day:     { table:"#c3cbc8", line:"#f4f6ee", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24" },
-  evening: { table:"#b4a6a6", line:"#f2b06e", tint:"#ffc9a3",  tintA:0.10, counter:["#8a5030","#5c3420"], ink:"#fbe8c8" },
-  night:   { table:"#8f8fa6", line:"#ffd25e", tint:"#5f62a3",  tintA:0.16, counter:["#6e4430","#3f2a22"], ink:"#f3e6c8" },
-  deep:    { table:"#6f7084", line:"#b9b7d8", tint:"#3b3f7a",  tintA:0.18, counter:["#5a3c30","#33241e"], ink:"#dcd6f0" },
+  morning: { sky:"#f3e2b0", table:"#b7c4c4", line:"#d4e8ea", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24" },
+  day:     { sky:"#efe2c0", table:"#c3cbc8", line:"#f4f6ee", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24" },
+  evening: { sky:"#e9a05c", table:"#b4a6a6", line:"#f2b06e", tint:"#ffc9a3",  tintA:0.10, counter:["#8a5030","#5c3420"], ink:"#fbe8c8" },
+  night:   { sky:"#1f2150", table:"#8f8fa6", line:"#ffd25e", tint:"#5f62a3",  tintA:0.16, counter:["#6e4430","#3f2a22"], ink:"#f3e6c8" },
+  deep:    { sky:"#262a3d", table:"#6f7084", line:"#b9b7d8", tint:"#3b3f7a",  tintA:0.18, counter:["#5a3c30","#33241e"], ink:"#dcd6f0" },
 };
 const CRAYON_V = "2026-11-28-b104";
-let crayonOn = false, crayonPhase = "evening", crayonBand = null, crayonTableImg = null, crayonTablePat = null, crayonTooth = null;
+let crayonOn = false, crayonPhase = "evening", crayonBand = null, crayonTableImg = null, crayonTablePat = null, crayonTooth = null, crayonToothPat = null;
 
 function crayonHour(){
   try { const h = parseFloat(new URLSearchParams(location.search).get("h")); if(isFinite(h)) return h; } catch(e) {}
@@ -109,7 +109,9 @@ function crayonDrawTable(g, sx, sy){
 
 // Небо и место над стойкой: картинка макета H, по ширине кадра, низом к стойке. Возвращает true, если нарисовал.
 function crayonDrawSky(g, sx, sy, G){
-  if(!crayonOn || !crayonBand) return false;
+  if(!crayonOn) return false;
+  // сборка 105: пока картинка места грузится (сеть телефона), небо — ровный цвет этого часа, а не чужой блок
+  if(!crayonBand){ g.fillStyle = CRAYON_PH[crayonPhase].sky; g.fillRect(0, 0, G.W*sx, G.counter.y1*sy); return true; }
   const W = G.W*sx, bottom = G.counter.y1*sy, h = W * crayonBand.height / crayonBand.width;
   g.drawImage(crayonBand, 0, bottom - h, W, h);
   return true;
@@ -125,8 +127,13 @@ function crayonOver(c){
   c.save();
   if(P.tint && P.tintA){ c.globalCompositeOperation = "soft-light"; c.globalAlpha = P.tintA*2.2; c.fillStyle = P.tint; c.fillRect(0, 0, cvs.width, cvs.height); }
   c.globalCompositeOperation = "source-over"; c.globalAlpha = 0.55;
-  const pat = c.createPattern(crayonTooth, "repeat");
-  if(pat){ const k = Math.max(1, cvs.width/520); pat.setTransform && pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); c.fillStyle = pat; c.fillRect(0, 0, cvs.width, cvs.height); }
+  // сборка 105: узор зубца создаётся один раз на холст и ширину, а не каждый кадр
+  if(!crayonToothPat || crayonToothPat.c !== c || crayonToothPat.w !== cvs.width){
+    const pat = c.createPattern(crayonTooth, "repeat");
+    if(pat){ const k = Math.max(1, cvs.width/520); pat.setTransform && pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); }
+    crayonToothPat = { c, w:cvs.width, pat };
+  }
+  if(crayonToothPat.pat){ c.fillStyle = crayonToothPat.pat; c.fillRect(0, 0, cvs.width, cvs.height); }
   c.restore();
 }
 
@@ -138,10 +145,11 @@ function crayonOver(c){
 const CRAYON_PROP = {
   bowlRim:"#8e9b9b", bowlIn:"#56605f", ball:"#f3e2bd",
   radio:"#b8432f", radioSpk:"#3a2a24", radioDial:"#e9c25a", radioAnt:"#7c706a",
-  lidRim:"#1f1d22", lidTop:"#4a4752", lidKnob:"#1f1d22",
+  lidRim:"#7c8a8a", lidTop:"#b4bfbc", lidKnob:"#7e5226",   // сборка 105: крышка — светлый алюминий с деревянной ручкой: тёмная читалась второй тавой
   lampOn:"#e9733a", lampOff:"#5a4a42", bulbOn:"#ffd25e", bulbOff:"#6e6258", cordOn:"#3a2a24", cordOff:"#5a4a42",
   lump:"#f3e2bd", tray:"#efe3c6", roti:"#e9a53c", rotiEdge:"#b8621c", rotiCut:"rgba(126,60,16,.75)",
   fur:"#c9a878", ear:"#8a6a44", dark:"#3a2a24",
+  board:"#c08a52", boardEdge:"#7e5226", trayPaper:"#f1e4c4", trayRim:"#c9b48a",
 };
 function crayonCol(key, old){ return crayonOn && CRAYON_PROP[key] ? CRAYON_PROP[key] : old; }
 function crayonDarker(c, f){
@@ -203,6 +211,23 @@ function crayonRect(g, x, y, w, h, fill, grain){
   }
   P.closePath();
   crayonFillPath(g, P, fill, x, y, w, h, grain);
+}
+// Четырёхугольник в наклоне стола (доска, лоток): рваный край по сторонам, заливка, штрих или волокно, контур.
+function crayonQuad(g, q, fill, grain){
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for(const p of q){ x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const w = x1 - x0, h = y1 - y0, seed = (w*0.37 + h*0.91) % 6.283, amp = Math.min(1.4, Math.min(w, h)*0.02);
+  const P = new Path2D(); P.moveTo(q[0].x, q[0].y);
+  for(let e=0;e<q.length;e++){
+    const a = q[e], b = q[(e + 1)%q.length], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, n = Math.max(1, Math.round(len/16));
+    const nx = -(b.y - a.y)/len, ny = (b.x - a.x)/len;
+    for(let i=1;i<=n;i++){
+      const t = i/n, j = i === n ? 0 : amp*Math.sin(i*2.7 + e*1.9 + seed);
+      P.lineTo(a.x + (b.x - a.x)*t + nx*j, a.y + (b.y - a.y)*t + ny*j);
+    }
+  }
+  P.closePath();
+  crayonFillPath(g, P, fill, x0, y0, w, h, grain);
 }
 
 crayonInit();
