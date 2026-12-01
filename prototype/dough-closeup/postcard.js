@@ -3,8 +3,8 @@
    Грузится ПОСЛЕ notebook.js и night.js и только смотрит на стенд. Тап по снимку в открытой тетради или по
    карточке ночного кадра открывает поверх игры лист крафт-бумаги: окошко места того часа, когда роти подан,
    сам роти крупно, метка, кому он ушёл, и рукой — дата, время и место. Оценок, счёта и сердечек нет.
-   Под листом две кнопки: «показать миру» — системное «Поделиться» с картинкой PNG 1080×1350 (на компьютере
-   картинка скачивается файлом roti.png) и «в тетрадь» — закрыть; то же делает тап мимо листа. Сети нет.
+   Под листом две кнопки: «показать миру» — системное «Поделиться» с картинкой JPEG 1080×1350 (на компьютере
+   картинка скачивается файлом roti.jpg) и «в тетрадь» — закрыть; то же делает тап мимо листа. Сети нет.
    Зовут отсюда под typeof: notebook.js — postcardShow (тап по снимку), evening.js — postcardDown, postcardUp
    (тап по карточке ночного кадра) и postcardOpen. Для проверок: postcardSpots, postcardPaint.
    Слой — DOM-элемент #postcard в #stage (как #radioSheet): он назван в inUI стенда, поэтому касания по нему
@@ -23,7 +23,7 @@ const PC_TAP = 12, PC_WAIT_MS = 1500;                   // тап — не да�
 let PC = null;                       // открытая карточка: { snap, from, ph, at, blob, file, url }
 let pcEl = null;                     // слой: { root, card, share, keep }
 let pcTap = null;                    // палец на карточке ночного кадра
-let pcGen = 0;                       // поколение PNG: устаревший toBlob не подменяет свежий
+let pcGen = 0;                       // поколение картинки: устаревшая не подменяет свежую
 const pcPics = new Map();            // адрес → { im, ok, done, cut }
 
 function pcCan(){ return typeof document !== "undefined" && typeof Image !== "undefined" && typeof Path2D !== "undefined" && !!document.getElementById; }
@@ -324,17 +324,28 @@ function pcBuild(){
   document.addEventListener("keydown", e => { if(PC && e.key === "Escape") postcardHide("esc"); });
   return pcEl;
 }
-// PNG готовится заранее, сразу после рисунка: к касанию «показать миру» файл уже лежит.
+// Картинка готовится заранее, сразу после рисунка: к касанию «показать миру» файл уже лежит.
+// Сборка 109: считается сразу через toDataURL и в JPEG 0,92. toBlob в Chrome ждёт простоя главного потока, а стенд
+// рисует кадр за кадром — на живой странице файл был готов через 6,8 с (замер 01.12), кнопка всё это время серая;
+// PNG весил 2 МБ, JPEG — около 0,3 МБ. Кадр с листом сначала показывается, потом считается файл.
 function pcBlob(card){
   const gen = ++pcGen;
   const done = blob => {
     if(PC !== card || gen !== pcGen || !blob) return;
     if(card.url) pcRevoke(card.url);
     card.blob = blob; card.url = URL.createObjectURL(blob);
-    try{ card.file = new File([blob], "roti.png", { type:"image/png" }); }catch(e){ card.file = null; }
+    try{ card.file = new File([blob], "roti.jpg", { type:"image/jpeg" }); }catch(e){ card.file = null; }
     pcEl.share.disabled = false;
   };
-  try{ pcEl.card.toBlob(done, "image/png"); }catch(e){}
+  const make = () => {
+    if(PC !== card || gen !== pcGen) return;
+    try{
+      const url = pcEl.card.toDataURL("image/jpeg", 0.92), bin = atob(url.slice(url.indexOf(",") + 1)), n = bin.length, u8 = new Uint8Array(n);
+      for(let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+      done(new Blob([u8], { type:"image/jpeg" }));
+    }catch(e){ try{ pcEl.card.toBlob(done, "image/jpeg", 0.92); }catch(e2){} }
+  };
+  if(typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(make, 0)); else setTimeout(make, 0);
 }
 function pcRevoke(url){ setTimeout(() => { try{ URL.revokeObjectURL(url); }catch(e){} }, 20000); }   // не сразу: скачивание файла могло только начаться
 function pcShare(){
@@ -354,7 +365,7 @@ function pcShare(){
     return;
   }
   try{                                                      // на компьютере «Поделиться» с файлом нет — картинка скачивается
-    const a = document.createElement("a"); a.href = card.url; a.download = "roti.png"; a.style.display = "none";
+    const a = document.createElement("a"); a.href = card.url; a.download = "roti.jpg"; a.style.display = "none";
     document.body.appendChild(a); a.click(); a.remove();
     pcLog("card-share", { how:"file" });
   }catch(e){ pcLog("card-share", { how:"fail:file" }); }
