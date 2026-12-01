@@ -343,10 +343,15 @@ function eveningLive(cur){
   if(!EVE.lamp) return "";
   if(EVE.lid) return "крышка — сдвинь её в сторону";
   const idle = performance.now() - eveIdleAt > EVE_IDLE_HINT_MS;
-  if(!EVE.ball) return !idle ? "" : EVE.ballsLeft > 0 ? "следующий шарик — в миске" : "накрой таву крышкой";
+  // #118: в облике мелками миску и крышку показывает кольцо (eveRingAt, через 2,5 с) — слова через 6 с простоя
+  // там не пишутся; жарку и нарезку показывает рисунок (cues.js), и строки о них тоже молчат. В прежнем облике
+  // и в проверках Node (cues.js там нет) слова остаются; в режиме стенда строки стенда никто не трогает.
+  const quiet = typeof cueWordless === "function" && cueWordless();
+  if(!EVE.ball) return !idle || quiet ? "" : EVE.ballsLeft > 0 ? "следующий шарик — в миске" : "накрой таву крышкой";
   const m = typeof cur === "string" ? cur : "";
   if(typeof shelfLive === "function"){ const s = shelfLive(m); if(s) return s; }   // варенье в руке; бананов нет
   for(const [from, to] of EVE_WORDS) if(m.startsWith(from)) return to;
+  if(quiet && cueQuiet(m)) return "";
   return null;
 }
 
@@ -499,6 +504,7 @@ function eveningDraw(g, sx, sy, layer){
   }
   g.restore();
   { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
+  if(typeof cueDraw === "function") cueDraw(g, sx, sy, G);            // подсказки без слов: жарка, переворот, нарезка (cues.js, #118)
   if(typeof nightDraw === "function") nightDraw(g, sx, sy, G);         // ночной кадр: снимки вечера над стойкой
   if(typeof notebookDraw === "function") notebookDraw(g, sx, sy, G);   // открытая тетрадь — поверх всей сцены
 }
