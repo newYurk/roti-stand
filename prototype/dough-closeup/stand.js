@@ -145,7 +145,10 @@ function prX(x, y){
   const k = 1 + ((y - cvHor)/cvH) * PERSP;
   return cvW*0.5 + (x - cvW*0.5) * k;
 }
-function prY(x, y){ return cvHor + (y - cvHor) * TILT; }
+// Одной рукой (#116): panDrop — на сколько px холста весь стол (тава с листом на ней) сейчас сдвинут вниз, к пальцу.
+// Сдвиг живёт только здесь и в unproject: всё, что стоит в координатах стола, едет вместе, касания попадают туда же.
+let panDrop = 0;
+function prY(x, y){ return cvHor + (y - cvHor) * TILT + panDrop; }
 // Сборка 98 (скорость 2): Math.hypot(a,b) без вызова встроенной функции — тот же алгоритм V8 (деление на больший
 // модуль, сумма квадратов, корень, умножение), поэтому бит в бит то же число (проверено на 2·10⁷ парах в Node
 // и в Chrome: runs/merge-perf2/bench). В горячих циклах физики вызов Math.hypot стоил больше самой арифметики.
@@ -157,6 +160,7 @@ function hyp(a, b){
   const r = n / m; return Math.sqrt(1 + r*r) * m;
 }
 function unproject(sx, sy){
+  sy -= panDrop;
   const h = horizon(), wy = h + (sy - h)/TILT;
   const k = 1 + ((wy - h)/cv.height) * PERSP;
   return { x: cv.width*0.5 + (sx - cv.width*0.5)/k, y: wy };
@@ -312,6 +316,7 @@ function layoutPan(){
   // честное: полуширина роти НА ТАВЕ — это targetR, умноженный на перспективу, а не сам
   // targetR (лист рисуется поузловой проекцией, а тава — эллипсом от PAN_R без множителя).
   const pz = zone("pan"), wz = zone("work");
+  const dropNow = panDrop; panDrop = 0;                // раскладка считается без сдвига «тава под рукой»
   const RIM = 1.08, pad = Math.min(cv.width, cv.height) * 0.02;
   const kAt = (ty)=> 1 + ((ty - horizon())/cv.height) * PERSP;
   let cxS, cyS;
@@ -342,6 +347,28 @@ function layoutPan(){
     panC = c;
     PAN_R = frameX(FRAME.pan.rx) - frameX(0);
   }
+  panDrop = dropNow;
+}
+// ─── Тава под рукой (одной рукой, #116; решение 23.11 — всё нужное пальцу в нижних двух третях экрана)
+// Пока лист или сложенный роти лежит на таве, место теста под ней пустует, а тава стоит в середине кадра: до её
+// дальнего борта, масла и верхней складки большой палец не достаёт. Поэтому на время жарки взгляд поднимается от
+// теста к таве: весь стол с тавой съезжает вниз, пока ближний борт тавы не подойдёт к середине места теста
+// (запас PAN_DROP_GAP_CSS: роти по-прежнему снимают туда, где лежало тесто, — это место остаётся столом) и не
+// зайдёт на миску. Стойка, место и гостья едут следом (evening.js: eveGeo), навес и лампа стоят. Роти ушёл на доску
+// (или на таве пусто) — всё возвращается. Только в рамке вечера и только в портрете; в режиме стенда, в альбоме
+// и в рамах-картинках сдвига нет. Числа стартовые.
+const PAN_DROP_GAP_CSS = 14, PAN_DROP_RATE = 9;        // запас до середины места теста; скорость подхода, 1/с (95 % за треть секунды)
+function panDropGoal(){
+  if(!eveningOn() || frameOn || !stackedLayout()) return 0;
+  if(!(dish ? dish.mode==="fold" : phase==="PAN")) return 0;
+  const wz=zone("work"), u=cv.width/Math.max(1,cv.getBoundingClientRect().width), rim=PAN_R*TILT*1.08;
+  let room=(wz.cy-panC.y)*TILT-rim-PAN_DROP_GAP_CSS*u;  // экранный путь от середины тавы до середины места теста минус борт
+  if(typeof eveGeo==="function"){ const G=eveGeo(), home=G.pan.y-panDrop; room=Math.min(room,G.bowl.y-G.bowl.ry-8*G.u-(home+rim)); }
+  return Math.max(0,room);
+}
+function panDropUpdate(dt){
+  const goal=panDropGoal(), d=goal-panDrop;
+  panDrop=Math.abs(d)<0.5 ? goal : panDrop+d*Math.min(1,dt*PAN_DROP_RATE);
 }
 
 // ─────────────────────────── проба конверта и нарезки (#20 / #53)
@@ -8551,6 +8578,7 @@ function loopBody(now){
   else if(real < 1 && real > worst) worst = real;
   else if(real >= 1) paused++;   // пауза вкладки не «просадка»: считаем отдельно, но не прячем
   try{
+    panDropUpdate(dt);
     step(dt);
     audioFrame();
     if (typeof bananaUpdate === "function") bananaUpdate(dt);
