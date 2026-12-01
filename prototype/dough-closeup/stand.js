@@ -4170,7 +4170,7 @@ function renderDishTable(faces,screen,H,zk,W,Hc,s,opts={}){
     const hr=parseInt(hat[1],16), hg=parseInt(hat[2],16), hb=parseInt(hat[3],16), hp=Math.max(5,Math.round(6*s)), hw=Math.max(2,Math.round(2.4*s));
     for(let q=0;q<NOu;q++) if(sh[q]>0){
       const x=q%OWu, y=(q-x)/OWu, on=((x-y)%hp+hp)%hp<hw;
-      out[q*4]=hr; out[q*4+1]=hg; out[q*4+2]=hb; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*4)*(on ? .62 : .2)*255);
+      out[q*4]=hr; out[q*4+1]=hg; out[q*4+2]=hb; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*4)*(on ? .58 : .24)*255);
     }
   } else
   for(let q=0;q<NOu;q++) if(sh[q]>0){ out[q*4]=12; out[q*4+1]=7; out[q*4+2]=3; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*1.6)*.5*255); }
