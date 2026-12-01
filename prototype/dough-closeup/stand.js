@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-01 · дизайнерский проход: тесто без сетки, ярлык подсказки, старт с миски · 105";
+const BUILD = "2026-12-01 · стук — тук-тук-тук: тава подпрыгивает, Сом сердится, руки нет · 106";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -353,7 +353,7 @@ let dish = null, dishGesture = null;
 // typeof: без evening.js (проверки в Node, ?dev=1) стенд работает как раньше.
 // sheetHidden — стол свободен, шарика на нём нет; fryHold — тава под крышкой, жарка стоит.
 let sheetHidden = false, fryHold = false;
-// panKnock — стук гостя (guest.js, шаг 2 v0): тава с листом вздрагивает на столько пикселей холста; 0 — стоит.
+// panKnock — стук гостя (guest.js, шаг 2 v0): тава с листом подпрыгивает ВВЕРХ на столько пикселей холста (сборка 106; раньше вздрагивала вниз); 0 — стоит.
 let panKnock = 0;
 const eveningOn = ()=> typeof eveningActive==="function" && eveningActive();
 // Жарка как действие (срез 17.09): прижим пальцем, купола и жир — модификаторы тепла по месту.
@@ -8023,7 +8023,7 @@ function draw(){
 
   if(dish){
     const kn = panKnock && phase==="PAN" && dish.mode==="fold";   // лист на таве вздрагивает вместе с ней
-    if(kn){ g.save(); g.translate(0, panKnock*sy); }
+    if(kn){ g.save(); g.translate(0, -panKnock*sy); }
     drawDish(g,sx,sy);
     if(kn) g.restore();
   }
@@ -8180,7 +8180,7 @@ function draw(){
     }
   }
 
-  if(panKnock){ g.save(); g.translate(0, panKnock*sy); }
+  if(panKnock){ g.save(); g.translate(0, -panKnock*sy); }
   drawCrispSheen(g, sx, sy);
   drawFatFizz(g, sx, sy);
   drawButterBlock(g, sx, sy);
@@ -8217,7 +8217,7 @@ function drawTable(g, sx, sy){   // пикселизация делается н
   }
 
   // Тава (กระทะโรตี): толстая плоская круглая плита, в центре лужица маргарина. Рисуется в координатах стола той же проекцией, что мишень.
-  if(panKnock){ g.save(); g.translate(0, D_(panKnock)); }   // стук гостя: вздрагивает тава, стол стоит
+  if(panKnock){ g.save(); g.translate(0, -D_(panKnock)); }   // стук гостя: вздрагивает тава, стол стоит
   const pcx = R_(prX(panC.x, panC.y)), pcy = D_(prY(panC.x, panC.y));
   const ell = (r, fill, dy)=>{
     g.fillStyle = fill; g.beginPath();

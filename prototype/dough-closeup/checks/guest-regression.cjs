@@ -202,15 +202,15 @@ test('G1', 'Som comes on the first ball by frying, not earlier; knocks after 1.5
   assert.equal(h.g().here, true); assert.ok(at.t >= 8 && at.t < 8.05, `arrives at 8 s of frying (pan time ${at.t})`);
   assert.equal(h.pic(), 1, 'picture 1: waiting');
   assert.equal(h.eve().ballsLeft, 2, 'on the first ball');
-  // 1.5 s later the knock: picture 2 for 1.2 s, two 2 px jumps of the tava, then picture 1 again
+  // 1.5 s later the knock: picture 2 for 1.2 s, three 6 px hops of the tava (build 106: «тук-тук-тук»; was two 2 px jumps), then picture 1 again
   const wait = until(h, 'guestPic()===2');
   const shake = []; let knock = 0;
   while (h.pic() === 2 && knock < 200) { shake.push(h.run('panKnock')); h.frames(1); knock++; }
   const pulses = shake.filter((v, i) => v > 0 && !(shake[i - 1] > 0)).length;
   assert.ok(Math.abs(wait / 60 - 1.5) < 0.05, `knock 1.5 s after arrival (${(wait / 60).toFixed(2)} s)`);
   assert.ok(Math.abs(knock / 60 - 1.2) < 0.05, `the knock lasts 1.2 s (${(knock / 60).toFixed(2)} s)`);
-  assert.equal(pulses, 2, 'the tava jumps twice');
-  assert.equal(Math.max(...shake), 2 * h.run('eveGeo().u'), '2 px');
+  assert.equal(pulses, 3, 'the tava hops three times — тук-тук-тук');
+  assert.equal(Math.max(...shake), 6 * h.run('eveGeo().u'), '6 px');
   assert.equal(h.run('panKnock'), 0); assert.equal(h.pic(), 1);
   assert.deepEqual(h.gev(), ['arrive', 'knock']);
   const rows = h.grows();
@@ -542,25 +542,22 @@ test('G9', 'build 80 — the knock is seen at the tava: she leans, knocks with h
   const h = guest(); light(h); onPan(h); until(h, 'GST.here');
   // the main knock: arm at the rim of the tava, marks only around the two hits, she leans
   until(h, 'guestPic()===2');
-  const S = h.spots(); let hits = 0, marks = 0, frames = 0, markNoHit = 0, rim = null, lean = 0, reachHit = 0, reachRest = 0;
+  const S = h.spots(); let hits = 0, marks = 0, frames = 0, markNoHit = 0, rim = null, lean = 0, bob = 0;
   while (h.run('gKnock>0')) {
     const G = h.gs(); assert.ok(G.arm, 'the arm is out while she knocks'); rim = G.arm.at; lean = G.lean;
     if (G.arm.hit) { hits++; assert.ok(G.knock > 0, 'the tava jumps on the hit'); assert.ok(G.arm.marks, 'marks on every hit'); }
     if (G.arm.marks) marks++; if (G.arm.marks && !G.arm.hit) markNoHit++;
-    // Changed in build 95 (review 18.11 p. 2): a finger pointing down read «put it here» — she knocks with her FIST on the edge of
-    // the counter nearest to the tava: the arm goes from her side down to that edge (not to the roti), the fist lands on the
-    // counter, and on the hit it is at the edge (lower half of the counter); the marks are still at the roti (above).
-    const A = G.arm, toEdge = Math.hypot(A.edge.x - A.root.x, A.edge.y - A.root.y), aim = ((A.tip.x - A.root.x) * (A.edge.x - A.root.x) + (A.tip.y - A.root.y) * (A.edge.y - A.root.y)) / (A.reach * toEdge);
-    assert.ok(aim > 0.999 && A.root.y <= S.counterBottom, `the arm goes from her side to the near edge of the counter (aim ${aim.toFixed(4)})`);
-    assert.ok(A.tip.y > G.counterTop && A.tip.y <= S.counterBottom + 0.5, `the fist is on the counter (${A.tip.y.toFixed(0)} in ${G.counterTop.toFixed(0)}…${S.counterBottom.toFixed(0)})`);
-    if (A.hit) assert.ok(A.tip.y > (G.counterTop + S.counterBottom) / 2, `on the hit the fist is at the edge nearest the tava (${A.tip.y.toFixed(0)})`);
-    if (A.hit) reachHit = Math.max(reachHit, A.reach); else reachRest = Math.max(reachRest, A.reach);
+    // Changed in build 106 (owner 01.12: «не то что она руку протягивает, а просто тук-тук-тук»): no arm and no fist over the
+    // counter (builds 89–105 drew a forearm), she does not lean; the knock is the three hops of the tava, the nod of her
+    // picture on each hit and the marks at the roti.
+    assert.equal(G.arm.root, undefined, 'no arm pose any more'); assert.equal(G.lean, 0, 'she does not lean to the tava');
+    if (G.arm.hit) bob = Math.max(bob, G.bob);
     h.frames(1); frames++;
   }
   assert.ok(rim.y > S.counterBottom + 4 && rim.y < S.pan.y && Math.abs(rim.x - S.pan.x) <= S.panR, `the marks are on the tava, below the counter, on her side (${rim.x.toFixed(0)},${rim.y.toFixed(0)}; counter bottom ${S.counterBottom.toFixed(0)}, tava ${S.pan.x.toFixed(0)},${S.pan.y.toFixed(0)})`);
-  assert.ok(hits >= 12 && marks > hits && markNoHit >= 12, `marks outlast the hits (${hits} hit frames, ${marks} mark frames)`);
-  assert.ok(reachHit > reachRest * 1.08, `the fist comes down on the hit, lifted between the two hits (${reachRest} → ${reachHit} px)`);
-  assert.ok(lean > 5, `she leans to the tava while knocking (${lean} px)`); assert.equal(h.gs().arm, null, 'no arm between knocks'); assert.equal(h.gs().lean, 0);
+  assert.ok(hits >= 18 && marks > hits && markNoHit >= 18, `three hits, marks outlast them (${hits} hit frames, ${marks} mark frames)`);
+  assert.ok(bob > 2, `her picture nods on each hit (${bob} px)`); assert.equal(h.gs().bob, 0, 'and stands still after the knock');
+  assert.equal(h.gs().arm, null, 'no marks data between knocks'); assert.equal(h.gs().lean, 0);
   h.tick(2, 1 / 60, true); assert.equal(h.run('loopErrs'), 0);
   // Changed in the review of build 80: an OPEN sheet cannot be flipped, so she does not repeat the knock over it
   // (it was «again» every 9.2 s while the player laid the banana and folded). The repeat starts at the finished envelope.
@@ -580,10 +577,10 @@ test('G9', 'build 80 — the knock is seen at the tava: she leans, knocks with h
     assert.ok(at[0] >= 3.5 - 0.1, `not earlier than 3.5 s after the fold (${at[0].toFixed(2)})`);
     if (!between) assert.ok(Math.abs(at[1] - at[0] - 4.7) < 0.1, `every 3.5 s + 1.2 s of knocking (${at.map(x => x.toFixed(2)).join(', ')})`); }
   until(h, 'gKnock<=0'); h.tick(2, 1 / 60, true);
-  // build 95: between the knocks she does not calm down — still picture 2, leaning, the fist resting on the counter, no hit
+  // build 95: between the knocks she does not calm down — still picture 2 (build 106: no fist on the counter, no lean), no hit
   for (let i = 0; i < 60; i++) { const G = h.gs(); if (h.run('gKnock>0')) break;
-    assert.equal(G.pic, 2, 'between the knocks: still the knocking picture'); assert.ok(G.urging && G.arm && !G.arm.hit && !G.arm.marks && G.knock === 0, 'the fist rests, the tava is still');
-    assert.ok(G.arm.reach >= G.arm.full - 0.1, 'the fist lies on the counter edge'); h.frames(1); }
+    assert.equal(G.pic, 2, 'between the knocks: still the knocking picture'); assert.ok(G.urging && G.arm && !G.arm.hit && !G.arm.marks && G.knock === 0 && G.bob === 0, 'she waits with the same face, the tava is still');
+    h.frames(1); }
   // eyes: down at the tava while the roti lies there
   const g0 = h.gs().gaze; assert.ok(g0.y > 0.9 && Math.abs(g0.x) < 0.35, `she looks down at the roti on the tava (${g0.x},${g0.y})`);
   // Changed in build 95: the knock is held by the VISIBLE side, not by the flip. Flipped with a pale side up (0.2) — she knocks on;
@@ -616,7 +613,7 @@ test('G9', 'build 80 — the knock is seen at the tava: she leans, knocks with h
   // given to her: no «watch»
   const c = guest(); light(c); onPan(c); arrive(c); finish(c); serve(c, c.gs().som);
   assert.ok(!c.gev().includes('watch')); assert.deepEqual(h.errors.concat(b.errors, c.errors), []);
-  return { summary: `knock: ${hits} hit frames, marks ${marks} frames at ${rim.x.toFixed(0)},${rim.y.toFixed(0)} (counter bottom ${S.counterBottom.toFixed(0)}); arm ${reachRest}→${reachHit} px from her side; lean ${lean} px; open sheet 25 s: no repeat; after the fold repeats at ${at.map(x => x.toFixed(1)).join(' s, ')} s; gaze tava ${g0.x},${g0.y}; watch dir ${W.watchDir}, head ${W.head}` };
+  return { summary: `knock: ${hits} hit frames, marks ${marks} frames at ${rim.x.toFixed(0)},${rim.y.toFixed(0)} (counter bottom ${S.counterBottom.toFixed(0)}); nod ${bob} px, no arm, no lean; open sheet 25 s: no repeat; after the fold repeats at ${at.map(x => x.toFixed(1)).join(' s, ')} s; gaze tava ${g0.x},${g0.y}; watch dir ${W.watchDir}, head ${W.head}` };
 });
 
 // Build 89 (docs/som-points-batch-spec.md): she knocks at the PALEST place of the roti's edge, not at the rim, and
