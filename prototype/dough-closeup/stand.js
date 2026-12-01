@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-11-28 · миска, радио, крышка, лампа и пёс — мелком · 104";
+const BUILD = "2026-12-01 · дизайнерский проход: тесто без сетки, ярлык подсказки, старт с миски · 105";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -8252,6 +8252,7 @@ function drawStretchTarget(g, sx, sy){
   if(phase !== "TABLE" || sheetHidden) return;
   const c2 = stepNo===1 ? centerOfSheet() : targetC();   // с шага 2 мишень стоит на столе (targetC)
   g.strokeStyle = "#4a3a24"; g.lineWidth = Math.max(1, R_(2));
+  if(typeof crayonOn !== "undefined" && crayonOn){ g.strokeStyle = "rgba(255,247,222,0.85)"; g.lineWidth = Math.max(1.5, R_(3)); g.lineCap = "round"; }   // сборка 105: пунктир мелом, как в макете H
   g.setLineDash([R_(10), R_(8)]);
   if(stepNo===1){
     g.beginPath();

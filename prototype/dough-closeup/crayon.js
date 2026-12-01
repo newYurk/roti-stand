@@ -11,7 +11,7 @@ const CRAYON_PH = {
   night:   { sky:"#1f2150", table:"#8f8fa6", line:"#ffd25e", tint:"#5f62a3",  tintA:0.16, counter:["#6e4430","#3f2a22"], ink:"#f3e6c8" },
   deep:    { sky:"#262a3d", table:"#6f7084", line:"#b9b7d8", tint:"#3b3f7a",  tintA:0.18, counter:["#5a3c30","#33241e"], ink:"#dcd6f0" },
 };
-const CRAYON_V = "2026-11-28-b104";
+const CRAYON_V = "2026-12-01-b105";
 let crayonOn = false, crayonPhase = "evening", crayonBand = null, crayonTableImg = null, crayonTablePat = null, crayonTooth = null, crayonToothPat = null;
 
 function crayonHour(){
@@ -98,8 +98,19 @@ function crayonDrawTable(g, sx, sy){
   g.globalAlpha = 0.30; g.strokeStyle = "#cfd6e8";
   g.beginPath(); g.ellipse(pcx - rx*0.22, pcy - ry*0.30, rx*0.32, ry*0.22, -0.3, Math.PI*1.05, Math.PI*1.55); g.stroke();   // блик
   g.restore();
-  crayonEllipse(g, pcx, pcy, rx*0.30, ry*0.30, "#b08a2e", 0.05, 5.1);   // лужица маргарина
-  crayonEllipse(g, pcx - rx*0.03, pcy - ry*0.04, rx*0.15, ry*0.15, "#e2c25a", 0.07, 6.2);
+  // сборка 105: лужица маргарина в покое — едва заметный отсвет (яркое горчичное пятно в центре кадра читалось
+  // яичницей и тянуло взгляд); язычки газа под бортом — синие, пока на таве лежит лист
+  g.save(); g.globalAlpha = 0.45;
+  crayonEllipse(g, pcx, pcy, rx*0.24, ry*0.24, "#8a6c2c", 0.05, 5.1);   // лужица маргарина
+  crayonEllipse(g, pcx - rx*0.03, pcy - ry*0.04, rx*0.11, ry*0.11, "#cfae52", 0.07, 6.2);
+  g.restore();
+  if(typeof phase !== "undefined" && phase === "PAN" && typeof dish !== "undefined" && dish){
+    const t = performance.now()/1000;
+    for(let i=0;i<9;i++){
+      const a = Math.PI*(0.14 + 0.72*i/8), fl = 1 + 0.25*Math.sin(t*7 + i*1.9);
+      crayonEllipse(g, pcx + Math.cos(a)*rx*1.02, pcy + Math.sin(a)*ry*1.06 + ry*0.05, rx*0.022, ry*0.085*fl, "#5587e1", 0.10, i + 0.3);
+    }
+  }
   drawFatAndButter(g, sx, sy);
   if(panKnock) g.restore();
   drawPanGlow(g, sx, sy);

@@ -204,7 +204,8 @@ function eveGeo(){
   const lamp = { x:W - 46*u, y:A*0.34, s:ls, hit:Math.max(36*u, ls*1.9) };
   const radio = { x0:counter.x0 + 8*u, y1:counter.y0 + 3*u, w:40*u, h:24*u };
   radio.y0 = radio.y1 - radio.h; radio.x = radio.x0 + radio.w/2; radio.y = radio.y0 + radio.h/2; radio.hit = 32*u;
-  const bowl = { x:work.x, y:H - 40*u, rx:62*u, ry:24*u };
+  // сборка 105: миска на 24 px выше — нижний её край попадал в полосу «домой» айфона (нижние 34 pt)
+  const bowl = { x:work.x, y:H - 64*u, rx:62*u, ry:24*u };
   const lidR = PAN_R*1.08;                              // крышка закрывает плиту с бортом: ни лист, ни маргарин из-под неё не торчат
   const lump = { x:work.x, y:work.y, r:34*u };
   return { W, H, u, pan, work, A, sky, counter, lamp, radio, bowl, lidR, lump };
@@ -254,7 +255,9 @@ function eveningDown(id, cx, cy, t){
     return true;
   }
   if(!EVE.lamp){                                           // до лампы стол на жесты не отвечает
-    if(Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit) eveLight();
+    // сборка 105: вечер начинает и касание миски с тестом — она под большим пальцем, а лампа в верхнем углу
+    // (решение 23.11: экран стоя, одной рукой; в верхних углах ничего важного). Лампа работает как раньше.
+    if(Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit || eveInEllipse(p, G.bowl, G.bowl.rx*1.15, G.bowl.ry*1.6)) eveLight();
     else eveSwingStart(EVE_SWING_TAP);                     // тап в темноте: лампа качнулась — «начни с меня»
     return true;
   }
@@ -342,6 +345,41 @@ function eveningLive(cur){
   if(typeof shelfLive === "function"){ const s = shelfLive(m); if(s) return s; }   // варенье в руке; бананов нет
   for(const [from, to] of EVE_WORDS) if(m.startsWith(from)) return to;
   return null;
+}
+
+// ─────────────────────────── «тронь здесь» без слов (сборка 105)
+// Кольцо мелком, как в макете H: показывает, чего ждёт тележка, когда игрок стоит дольше EVE_RING_MS.
+// Лампа не горит — кольцо у миски (с неё вечер и начинается); стол свободен — миска; шарики кончились —
+// крышка и стрелка к таве; вечер окончен — ком теста (следующий вечер). Во время жеста и в тетради кольца нет.
+const EVE_RING_MS = 2500;
+function eveRingAt(G){
+  if(eveDev || eveDrag || (typeof notebookOpen === "function" && notebookOpen())) return null;
+  const sheet = eveEl("radioSheet"); if(sheet && !sheet.hidden) return null;
+  if(performance.now() - eveIdleAt < EVE_RING_MS) return null;
+  const B = G.bowl, bowl = { x:B.x, y:B.y, rx:B.rx*1.22, ry:B.ry*1.75 };
+  if(EVE.over) return { x:G.lump.x, y:G.lump.y, rx:G.lump.r*1.55, ry:G.lump.r*1.3 };
+  if(!EVE.lamp) return bowl;
+  if(EVE.lid || EVE.ball) return null;
+  if(EVE.ballsLeft > 0) return bowl;
+  const lid = eveLidAt(G);
+  return lid ? { x:lid.x, y:lid.y, rx:G.lidR*0.34, ry:G.lidR*TILT*0.34, to:{ x:G.pan.x, y:G.pan.y + PAN_R*TILT*0.55 } } : null;
+}
+function eveRingDraw(g, sx, sy, R, u){
+  const t = performance.now()/1000, k = 1 + 0.045*Math.sin(t*2.2), n = 48;
+  g.save(); g.strokeStyle = "#fff6dc"; g.lineCap = "round"; g.lineJoin = "round";
+  g.lineWidth = Math.max(1.5, 2.6*u*sx); g.globalAlpha = 0.6 + 0.3*Math.sin(t*2.2);
+  g.beginPath();
+  for(let i=0;i<=n;i++){
+    const a = i/n*Math.PI*2, w = k*(1 + 0.03*Math.sin(a*5 + 1.3)), x = (R.x + Math.cos(a)*R.rx*w)*sx, y = (R.y + Math.sin(a)*R.ry*w)*sy;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke();
+  if(R.to){                                                // стрелка: куда нести
+    const x0 = R.x*sx, y0 = (R.y - R.ry*1.5)*sy, x1 = R.to.x*sx, y1 = R.to.y*sy, h = 9*u*sx;
+    g.setLineDash([6*u*sx, 7*u*sx]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1 + h); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.moveTo(x1 - h*0.8, y1 + h*1.1); g.lineTo(x1, y1); g.lineTo(x1 + h*0.8, y1 + h*1.1); g.stroke();
+  }
+  g.restore();
 }
 
 // ─────────────────────────── кадр
@@ -433,7 +471,8 @@ function eveningDraw(g, sx, sy, layer){
   if(EVE.over) ell(G.lump, G.lump.r, G.lump.r*0.8, K("lump", "#f0e0b0"));
   // лампа не горит — тележка в сумерках: один плоский тёмный слой, без градиента
   // сборка 103: в облике мелками сумерки зависят от часа — днём лампа почти не нужна, ночью без неё темно
-  if(!EVE.lamp) box(0, G.sky.y1, G.W, G.H - G.sky.y1, `rgba(8,6,10,${typeof crayonDim === "function" ? crayonDim() : 0.55})`);
+  // сборка 105: в облике мелками сумерки ложатся на весь кадр — раньше они начинались с ровной линии посреди неба
+  if(!EVE.lamp) box(0, CR ? 0 : G.sky.y1, G.W, G.H - (CR ? 0 : G.sky.y1), `rgba(8,6,10,${typeof crayonDim === "function" ? crayonDim() : 0.55})`);
   // лампа над тележкой
   const L = G.lamp, s = L.s, swing = eveLampAngle();
   g.save();
@@ -446,6 +485,7 @@ function eveningDraw(g, sx, sy, layer){
   g.closePath(); g.fill();
   ell({ x:L.x, y:L.y + s*0.42 }, s*0.5, s*0.5, EVE.lamp ? K("bulbOn", "#f0c674") : K("bulbOff", "#4b4338"));
   g.restore();
+  { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
   if(typeof nightDraw === "function") nightDraw(g, sx, sy, G);         // ночной кадр: снимки вечера над стойкой
   if(typeof notebookDraw === "function") notebookDraw(g, sx, sy, G);   // открытая тетрадь — поверх всей сцены
 }
