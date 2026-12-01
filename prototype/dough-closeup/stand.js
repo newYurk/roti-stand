@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-01 · стук — тук-тук-тук: тава подпрыгивает, Сом сердится, руки нет · 106";
+const BUILD = "2026-12-01 · бутылочка масла вместо бруска; стук — тук-тук-тук · 107";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -983,6 +983,7 @@ function onButter(p,client){
     const near=poly=>pointInFace(poly,c.x,c.y) || poly.some((a,i)=>{const z=poly[(i+1)%poly.length],dx=z.x-a.x,dy=z.y-a.y,
       t=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(a.x+dx*t-c.x,a.y+dy*t-c.y)<=slop;});
     const P=butterPolys(); hit=near(P.base)||near(P.top)||near([P.base[0],P.base[1],P.top[1],P.top[0]])||near([P.base[3],P.base[2],P.top[2],P.top[3]]);
+    if(!hit && oilBottleOn()){ const B=oilBottleBox(); hit=c.x>=B.x-slop && c.x<=B.x+B.w+slop && c.y>=B.y-slop && c.y<=B.y+B.h+slop; }   // сборка 107: бутылочка стоит над этим местом
   } else { const b=butterSpot(); hit=Math.hypot(p.x-b.x,p.y-b.y)<=PAN_R*.11; }
   // Сборка 78: штрих, начатый на куске, — всегда маргарин, даже если под пальцем край листа: раньше
   // касание отдавалось листу, и мазок от куска становился складкой (плейтест 17.11). Кусок рисуется
@@ -8351,7 +8352,36 @@ function drawFatStreak(g,sx,sy){
   g.restore();
 }
 // Кусок маргарина рисуется ПОВЕРХ листа (то, что видно, то и берётся) и убывает с каждым мазком.
+// Сборка 107 (владелица 01.12: «надо убрать кусочек масла. Там льют просто масло… из бутылочки»): в облике мелками
+// вместо бруска маргарина у борта стоит бутылочка масла. Механика та же до числа: то же место (butterSpot), то же
+// касание и тот же мазок (fatMap, хруст, убыль butterLeft — теперь это уровень масла в бутылочке). Пока палец ведёт
+// мазок, бутылочка в руке: наклонена носиком вниз у пальца и льёт струйку. В прежнем облике (?look=old) — брусок.
+function oilBottleOn(){ return typeof crayonOn!=="undefined" && crayonOn && typeof crayonRect==="function" && typeof Path2D!=="undefined"; }
+function oilBottleBox(){                                    // где она стоит, пиксели холста: дно — на месте бруска
+  const b=butterSpot(), x=prX(b.x,b.y), y=prY(b.x,b.y), w=PAN_R*.13, h=PAN_R*.36;
+  return {x:x-w/2, y:y+PAN_R*.035-h, w, h};
+}
+function drawOilBottle(g, sx, sy){
+  const B=oilBottleBox(), w=B.w*sx, h=B.h*sy, held=!!fatGesture;
+  let x=(B.x+B.w/2)*sx, y=B.y*sy, rot=0;                    // x, y — кончик носика; тело уходит от него «вниз» на h
+  if(held){                                                  // в руке: носик чуть выше пальца, тело — вверх и вправо
+    const p=fatGesture.last, fx=prX(p.x,p.y)*sx, fy=prY(p.x,p.y)*sy;
+    x=fx-PAN_R*.02*sx; y=fy-PAN_R*.10*sy; rot=-2.5;
+    g.save(); g.strokeStyle="#e9b63a"; g.lineWidth=Math.max(1.5,PAN_R*.014*sx); g.lineCap="round";
+    g.beginPath(); g.moveTo(x,y); g.lineTo(fx,fy); g.stroke(); g.restore();      // струйка от носика к пальцу
+  }
+  const level=Math.max(0,Math.min(1,(butterLeft-BUTTER_MIN)/(1-BUTTER_MIN)));    // сколько масла видно: 0…1
+  const bodyY=h*.30, bodyH=h-bodyY, oilH=bodyH*(.18+.74*level);
+  g.save(); g.translate(x,y); g.rotate(rot);
+  if(!held){ g.fillStyle="rgba(10,6,2,.28)"; g.beginPath(); g.ellipse(w*.12,h,w*.62,w*.2,0,0,Math.PI*2); g.fill(); }   // тень на борту
+  crayonRect(g,-w/2,bodyY,w,bodyH,"#f3ead2");                                   // мягкий прозрачный пластик
+  crayonRect(g,-w/2+w*.1,h-oilH-w*.06,w*.8,oilH,"#e9b63a");                     // масло
+  crayonRect(g,-w*.34,h*.17,w*.68,h*.14,"#c8432f");                             // красная крышка
+  crayonRect(g,-w*.13,0,w*.26,h*.19,"#c8432f");                                 // носик
+  g.restore();
+}
 function drawButterBlock(g, sx, sy){
+  if(oilBottleOn()){ if(!(typeof EVE!=="undefined" && EVE.lid && !eveDev)) drawOilBottle(g, sx, sy); return; }   // под крышкой бутылочку убирают: она выше крышки и торчала бы из-за неё
   const P=(x,y)=>({x:prX(x,y)*sx,y:prY(x,y)*sy});
   const b=butterSpot(), tx=-Math.sin(b.a), ty=Math.cos(b.a), nx=Math.cos(b.a), ny=Math.sin(b.a);
   const left=Math.sqrt(butterLeft), L=PAN_R*.09*left, W=PAN_R*.06*left, H=PAN_R*.035*TILT*butterLeft;
