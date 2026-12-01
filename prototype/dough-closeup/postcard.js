@@ -165,6 +165,44 @@ function pcRough(g, fn){
   };
   try{ fn(); } finally { delete g.ellipse; }
 }
+// ─────────────────────────── части рисунка, общие для большой открытки и маленьких (тетрадь, ночной кадр)
+// Роти: бумажный лоток с неровным краем, на нём снимок без тёмного поля. Рисуется вокруг (0, 0) в единицах большого
+// листа, где лоток шириной PC_RS; маленькая открытка только сжимает холст — рисунок, цвет и доли те же.
+const PC_RS = 150, PC_MR = 31;
+function pcRoti(g, snap, CR){
+  const cut = snap && snap.img ? pcCut(snap.img) : null, RS = PC_RS;
+  const b = cut ? cut.box : { x:0, y:0, w:1, h:1 }, m = Math.max(b.w, b.h), pad = cut && cut.tray ? 0.015 : cut && cut.keyed ? 0.11 : 0;
+  const k = RS/(m*(1 + 2*pad)), tw = (b.w + 2*pad*m)*k, th = (b.h + 2*pad*m)*k, tray = pcRag(-tw/2, -th/2, tw, th, 1.0, 2.6);
+  const paper = typeof TRAY_PAPER !== "undefined" ? TRAY_PAPER : "#e8dcc2";
+  g.save(); g.translate(2.5, 3.5); g.fillStyle = "rgba(70,40,16,0.38)"; g.fill(tray); g.restore();
+  if(CR) crayonFillPath(g, tray, paper, -tw/2, -th/2, tw, th); else { g.fillStyle = paper; g.fill(tray); }
+  if(cut){
+    g.save(); g.clip(tray);
+    g.drawImage(cut.c, b.x, b.y, b.w, b.h, -b.w*k/2, -b.h*k/2, b.w*k, b.h*k);
+    g.restore();
+  } else if(snap && !snap.img){
+    // снимка нет (не уложился в предел веса) — роти мелком: золотой квадрат с корочкой, нарезан по третям
+    const h = RS*0.36, sq = pcRag(-h, -h, 2*h, 2*h, 1.6, 3.3), gold = typeof crayonCol === "function" ? crayonCol("roti", "#c9a15a") : "#c9a15a";
+    if(CR) crayonFillPath(g, sq, gold, -h, -h, 2*h, 2*h); else { g.fillStyle = gold; g.fill(sq); }
+    g.save(); g.globalAlpha = 0.75; g.strokeStyle = "#7e3c10"; g.lineWidth = 2.2; g.lineCap = "round"; g.beginPath();
+    for(const t of [-1/3, 1/3]){ g.moveTo(t*2*h, -h + 3); g.lineTo(t*2*h + 1.5, h - 3); g.moveTo(-h + 3, t*2*h); g.lineTo(h - 3, t*2*h + 1.5); }
+    g.stroke(); g.restore();
+  }
+  g.save(); g.globalAlpha = CR ? 0.7 : 0.5; g.strokeStyle = "#a88f66"; g.lineWidth = 1.6; g.lineJoin = "round"; g.stroke(tray); g.restore();
+}
+// Метка, кому ушёл роти: бумажный кружок радиусом PC_MR вокруг (0, 0), внутри — та же метка, что в тетради (nbMark).
+function pcSticker(g, snap, CR){
+  const MR = PC_MR;
+  pcDisc(g, 0, 0, MR, "#fbf4e2");
+  if(typeof nbMark === "function"){
+    const to = snap.to === "som" || snap.to === "dog" ? snap.to : "counter";
+    const u = to === "som" ? 1.5 : to === "dog" ? 1.85 : 1.55, dy = to === "som" ? -3 : to === "dog" ? 1.5 : -6;
+    g.save(); g.clip(pcRing(0, 0, MR - 2.2, 0.5, 0.9));
+    try{ if(CR) pcRough(g, () => nbMark(g, 1, 1, to, 0, dy, u, snap.answer)); else nbMark(g, 1, 1, to, 0, dy, u, snap.answer); }catch(e){}
+    g.restore();
+  }
+  g.save(); g.globalAlpha = 0.85; g.strokeStyle = "#a07a4a"; g.lineWidth = 1.7; g.stroke(pcRing(0, 0, MR - 1.2, CR ? 0.6 : 0, 0.9)); g.restore();
+}
 // Рисует карточку снимка в холст 1080×1350 тем, что уже загружено (шрифт, картинка места, снимок).
 function postcardPaint(snap, c){
   if(!pcCan() || !snap) return null;
@@ -198,35 +236,9 @@ function postcardPaint(snap, c){
   g.restore();
   if(CR){ g.save(); g.globalAlpha = 0.55; g.strokeStyle = "#8a6238"; g.lineWidth = 1.5; g.lineJoin = "round"; g.stroke(win); g.restore(); }
 
-  // роти: бумажный лоток с неровным краем, на нём снимок без тёмного поля
-  const cut = pcCut(snap.img), RS = 150;
-  g.save(); g.translate(166, 301); g.rotate(-0.035);
-  {
-    const b = cut ? cut.box : { x:0, y:0, w:1, h:1 }, m = Math.max(b.w, b.h), pad = cut && cut.tray ? 0.015 : cut && cut.keyed ? 0.11 : 0;
-    const k = RS/(m*(1 + 2*pad)), tw = (b.w + 2*pad*m)*k, th = (b.h + 2*pad*m)*k, tray = pcRag(-tw/2, -th/2, tw, th, 1.0, 2.6);
-    const paper = typeof TRAY_PAPER !== "undefined" ? TRAY_PAPER : "#e8dcc2";
-    g.save(); g.translate(2.5, 3.5); g.fillStyle = "rgba(70,40,16,0.38)"; g.fill(tray); g.restore();
-    if(CR) crayonFillPath(g, tray, paper, -tw/2, -th/2, tw, th); else { g.fillStyle = paper; g.fill(tray); }
-    if(cut){
-      g.save(); g.clip(tray);
-      g.drawImage(cut.c, b.x, b.y, b.w, b.h, -b.w*k/2, -b.h*k/2, b.w*k, b.h*k);
-      g.restore();
-    }
-    g.save(); g.globalAlpha = CR ? 0.7 : 0.5; g.strokeStyle = "#a88f66"; g.lineWidth = 1.6; g.lineJoin = "round"; g.stroke(tray); g.restore();
-  }
-  g.restore();
-
-  // метка, кому ушёл роти: кружок на углу окошка, внутри — та же метка, что в тетради
-  const MX = 298, MY = 214, MR = 31;
-  pcDisc(g, MX, MY, MR, "#fbf4e2");
-  if(typeof nbMark === "function"){
-    const to = snap.to === "som" || snap.to === "dog" ? snap.to : "counter";
-    const u = to === "som" ? 1.5 : to === "dog" ? 1.85 : 1.55, dy = to === "som" ? -3 : to === "dog" ? 1.5 : -6;
-    g.save(); g.clip(pcRing(MX, MY, MR - 2.2, 0.5, 0.9));
-    try{ if(CR) pcRough(g, () => nbMark(g, 1, 1, to, MX, MY + dy, u, snap.answer)); else nbMark(g, 1, 1, to, MX, MY + dy, u, snap.answer); }catch(e){}
-    g.restore();
-  }
-  g.save(); g.globalAlpha = 0.85; g.strokeStyle = "#a07a4a"; g.lineWidth = 1.7; g.stroke(pcRing(MX, MY, MR - 1.2, CR ? 0.6 : 0, 0.9)); g.restore();
+  // роти на бумажном лотке и метка, кому он ушёл (кружок на углу окошка) — те же части, что на маленьких открытках
+  g.save(); g.translate(166, 301); g.rotate(-0.035); pcRoti(g, snap, CR); g.restore();
+  g.save(); g.translate(298, 214); pcSticker(g, snap, CR); g.restore();
 
   // рукой: дата и время подачи, ниже — место
   g.save(); g.translate(32, 405); g.rotate(-0.022); g.textBaseline = "alphabetic"; g.textAlign = "left";
@@ -243,6 +255,99 @@ function postcardPaint(snap, c){
   }
   return c;
 }
+
+// ─────────────────────────── маленькая открытка: снимок в тетради и в ночном кадре (облик мелками)
+// Тот же лист крафта с рваным краем, тот же роти на лотке (pcRoti), та же метка в кружке (pcSticker) и время подачи
+// рукой — без окошка места: на листе шириной в 60 px ему нет места, оно остаётся большой открытке. Квадрат листа
+// занят роти; остаток (снизу у стоячей, справа у лежачей) — метка и время. Лист рисуется один раз в свой холст
+// (pcMiniGet) и дальше кладётся в кадр картинкой: в кадре стенда ничего не считается заново.
+// o: seed — форма края; plain — только роти (вчерашние в ночном кадре); veil — затемнение 0…1 (ночь без лампы);
+//    pin — прищепка сверху (ночной кадр); tape — полоска скотча сверху (тетрадь); shadow — цвет тени листа.
+const PC_MINI_M = 9;                  // поле вокруг листа в его холсте, CSS px: тень, прищепка, скотч
+const PC_MINI_ROTI = 0.80;            // лоток роти — такая доля короткой стороны листа
+const PC_MINI_F = 7;                  // CSS px: мельче время подачи на листе не пишется
+const pcMinis = new Map();            // ключ → { c, k }
+function pcTime(ts){
+  const d = ts ? new Date(ts) : null;
+  return !d || isNaN(d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function pcMiniPaint(g, snap, w, h, o){
+  const CR = pcCrayon(), S = Math.min(w, h), wide = w > h*1.15, tall = h > w*1.15;
+  const sheet = pcRag(0, 0, w, h, Math.max(0.8, S*0.014), o.seed || 1.7);
+  // лист: тень — тот же лист темнее, сдвинут вниз и вправо; по бумаге — косой ход мелка; контур темнее заливки
+  g.save(); g.translate(1 + S*0.016, 1.3 + S*0.022); g.fillStyle = o.shadow || "rgba(40,24,12,0.42)"; g.fill(sheet); g.restore();
+  g.fillStyle = PC_PAPER; g.fill(sheet);
+  g.save(); g.clip(sheet); g.globalAlpha = 0.24; g.strokeStyle = "#f6e3b8"; g.lineWidth = 0.7; g.beginPath();
+  for(let t = -w*0.4; t < h; t += 3.1){ g.moveTo(-1, t); g.lineTo(w*0.5, t + w*0.17 + 0.5*Math.sin(t*0.7)); g.lineTo(w + 1, t + w*0.35 + 0.5*Math.sin(t*1.3)); }
+  g.stroke(); g.restore();
+  g.save(); g.globalAlpha = 0.5; g.strokeStyle = "#9c7740"; g.lineWidth = 0.8; g.lineJoin = "round"; g.stroke(sheet); g.restore();
+  // роти — в квадрате листа, с тем же наклоном, что на большой открытке
+  g.save(); g.translate(S*0.5 - S*0.01, S*0.5 + (tall ? S*0.02 : 0)); g.rotate(-0.035); g.scale(S*PC_MINI_ROTI/PC_RS, S*PC_MINI_ROTI/PC_RS);
+  pcRoti(g, snap, CR); g.restore();
+  if(!o.plain && (wide || tall)){
+    // время мельче PC_MINI_F не читается (вчерашняя верёвка на коротком экране) — тогда на полосе одна метка, крупнее
+    const F = Math.min(15, S*0.18), text = F >= PC_MINI_F ? pcTime(snap.ts) : "";
+    let mx, my, mr, tx, ty, align;
+    if(tall && !text){ const strip = h - S; mr = Math.min(strip*0.44, S*0.3); mx = w*0.5; my = S + strip*0.5 - S*0.035; }
+    else if(tall){ const strip = h - S; mr = Math.min(strip*0.46, S*0.19); mx = w - mr - S*0.07; my = S + strip*0.5 - S*0.035; tx = S*0.085; ty = my + F*0.36; align = "left"; }
+    else { const col = w - S; mr = Math.min(col*0.36, S*0.19); mx = S + col*0.5 - S*0.03; my = h*0.37; tx = mx; ty = my + mr + F*1.22; align = "center"; }
+    g.save(); g.translate(mx, my); g.scale(mr/PC_MR, mr/PC_MR); pcSticker(g, snap, CR); g.restore();
+    if(text){
+      g.save(); g.translate(tx, ty); g.rotate(-0.03); g.textBaseline = "alphabetic"; g.textAlign = align;
+      g.fillStyle = PC_INK; g.font = `${F.toFixed(2)}px ${PC_FONT}`; g.fillText(text, 0, 0); g.restore();
+    }
+  }
+  if(o.pin){                                                // прищепка: деревянная, зажимает лист на верёвке
+    const pw = Math.max(4.5, S*0.085), ph = pw*2.5, x = w*0.5 - pw*0.5, y = -ph*0.46, pin = pcRag(x, y, pw, ph, 0.35, 5.3);
+    g.fillStyle = "#c9925a"; g.fill(pin);
+    g.save(); g.globalAlpha = 0.7; g.strokeStyle = "#8a5a2c"; g.lineWidth = 0.7; g.stroke(pin);
+    g.beginPath(); g.moveTo(x - 0.4, y + ph*0.40); g.lineTo(x + pw + 0.4, y + ph*0.37); g.stroke(); g.restore();
+  }
+  if(o.tape){                                               // скотч: полупрозрачная бумажная полоска поперёк верхнего края
+    const tw = Math.max(14, S*0.24), th = tw*0.36;
+    g.save(); g.translate(w*0.5 + S*0.04*Math.sin((o.seed || 1)*3.1), 0.5); g.rotate(-0.10 + 0.16*Math.sin((o.seed || 1)*1.9));
+    const tape = pcRag(-tw/2, -th/2, tw, th, 0.45, 2.2 + (o.seed || 0));
+    g.globalAlpha = 0.72; g.fillStyle = "#fbf4e2"; g.fill(tape);
+    g.globalAlpha = 0.35; g.strokeStyle = "#a88f66"; g.lineWidth = 0.6; g.stroke(tape); g.restore();
+  }
+  if(o.veil > 0){                                           // ночь без лампы: лист темнеет вместе с тележкой, но слабее
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-atop";
+    g.fillStyle = `rgba(8,6,10,${Math.min(0.8, o.veil).toFixed(3)})`; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore();
+  }
+}
+// Готовый холст маленькой открытки: w, h — CSS px, k — пикселей холста на CSS px.
+function pcMiniGet(snap, w, h, k, o){
+  const p = snap.img ? pcPic(snap.img) : null, text = o.plain ? "" : pcTime(snap.ts), font = !text || pcFontReady(text);
+  const key = [snap.ts, snap.to, snap.answer || "", snap.img ? snap.img.length : 0, w.toFixed(1), h.toFixed(1), k.toFixed(3), o.seed || 0, o.plain ? 1 : 0,
+    (o.veil || 0).toFixed(2), o.pin ? 1 : 0, o.tape ? 1 : 0, o.shadow || "", !p || p.ok ? 1 : 0, font ? 1 : 0, pcCrayon() ? 1 : 0].join("|");
+  let e = pcMinis.get(key);
+  if(e) return e;
+  if(!font) pcFontWait(text);
+  if(pcMinis.size > 80) pcMinis.clear();
+  const M = PC_MINI_M, c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil((w + 2*M)*k)); c.height = Math.max(1, Math.ceil((h + 2*M)*k));
+  const g = c.getContext("2d");
+  if(g){ g.setTransform(k, 0, 0, k, M*k, M*k); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; try{ pcMiniPaint(g, snap, w, h, o); }catch(err){} }
+  e = { c, k }; pcMinis.set(key, e);
+  return e;
+}
+// Кладёт маленькую открытку в кадр стенда: (x, y, w, h) — прямоугольник листа в пикселях холста, k — пикселей холста на
+// CSS px. o.rot — поворот вокруг точки (o.px, o.py) в долях листа (прищепка — 0.5, 0), o.press — под пальцем (лист
+// чуть меньше). true — нарисована.
+function postcardMini(g, snap, x, y, w, h, k, o){
+  if(!pcCan() || !snap || !(w > 0) || !(h > 0) || !(k > 0)) return false;
+  o = o || {};
+  const e = pcMiniGet(snap, w/k, h/k, k, o), M = PC_MINI_M*k;
+  const px = x + w*(o.px == null ? 0.5 : o.px), py = y + h*(o.py == null ? 0.5 : o.py), s = o.press ? 0.95 : 1;
+  g.save(); g.translate(px, py);
+  if(o.rot) g.rotate(o.rot);
+  if(s !== 1) g.scale(s, s);
+  g.drawImage(e.c, x - px - M, y - py - M);
+  g.restore();
+  return true;
+}
+// Под пальцем ли сейчас карточка ночного кадра (night.js рисует её прижатой).
+function postcardPressed(){ return pcTap ? pcTap.snap : null; }
 
 // ─────────────────────────── кнопки
 // Бумажный журавлик простым контуром (в рамке 100×100, носом влево).
@@ -271,10 +376,12 @@ function pcIcons(){
   // «в тетрадь»: та же тетрадь, что лежит на тележке, — коралловый переплёт, латунная ложка
   g = prep(pcEl.keep.querySelector("canvas"), 64);
   if(g){
-    const cover = typeof NB_COVER !== "undefined" ? NB_COVER : "#b5563f", paper = typeof NB_PAPER !== "undefined" ? NB_PAPER : "#e8dcc0", brass = typeof NB_BRASS !== "undefined" ? NB_BRASS : "#d9a441";
+    const cov = typeof nbCoverCol === "function" ? nbCoverCol() : null;   // сборка 111: в облике мелками обложка синяя, как в макете H
+    const cover = cov ? cov[0] : typeof NB_COVER !== "undefined" ? NB_COVER : "#b5563f", spine = cov ? cov[1] : "#8a4b3c";
+    const paper = typeof NB_PAPER !== "undefined" ? NB_PAPER : "#e8dcc0", brass = typeof NB_BRASS !== "undefined" ? NB_BRASS : "#d9a441";
     const box = (x, y, w, h, fill) => { if(CR && typeof crayonRect === "function") crayonRect(g, x, y, w, h, fill); else { g.fillStyle = fill; g.fillRect(x, y, w, h); } };
     g.save(); g.translate(32, 32); g.rotate(-0.06);
-    box(-23, -17, 46, 34, cover); box(-23, 11, 46, 6, paper); box(-23, -17, 6, 34, "#8a4b3c");
+    box(-23, -17, 46, 34, cover); box(-23, 11, 46, 6, paper); box(-23, -17, 6, 34, spine);
     pcDisc(g, -3, -4, 4.6, brass); g.fillStyle = brass; g.fillRect(0, -5.2, 15, 2.4);
     g.restore();
   }
@@ -287,7 +394,7 @@ const PC_CSS = `
   opacity:0; transition:opacity .24s ease; touch-action:none; }
 #postcard[hidden]{ display:none; }
 #postcard.on{ opacity:1; }
-#postcard:not(.on){ pointer-events:none; }
+#postcard:not(.on):not(.closing){ pointer-events:none; }
 #postcard canvas{ position:static; inset:auto; display:block; width:auto; height:auto; }
 #postcard #pcCard{ flex:none; max-width:100%; max-height:calc(100% - 128px); aspect-ratio:4/5;
   opacity:0; transform:scale(.97); transition:opacity .22s ease, transform .26s ease; }
@@ -315,7 +422,7 @@ function pcBuild(){
   pcIcons();
   // «Поделиться» зовётся прямо в обработчике касания: iOS не пускает его после ожидания.
   pcEl.share.addEventListener("click", e => { e.stopPropagation(); pcShare(); });
-  pcEl.keep.addEventListener("click", e => { e.stopPropagation(); postcardHide("keep"); });
+  pcEl.keep.addEventListener("click", e => { e.stopPropagation(); if(PC && performance.now() - PC.at < 350) return; postcardHide("keep"); });   // двойной тап по снимку не закрывает открытку
   root.addEventListener("click", e => {
     if(!PC || e.target === pcEl.card) return;               // тап по самому листу ничего не делает
     if(performance.now() - PC.at < 350) return;             // касание, которым карточку открыли
@@ -352,16 +459,22 @@ function pcShare(){
   const card = PC;
   if(!card || !card.url) return;
   const now = performance.now();
-  if(now - (card.sharedAt || -1e9) < 900) return;           // второй тап подряд: меню уже открывается
+  if(card.sharing || now - (card.sharedAt || -1e9) < 400) return;   // меню уже открыто или открывается
   card.sharedAt = now;
   const f = card.file; let can = false;
   try{ can = !!f && typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files:[f] }); }catch(e){ can = false; }
   if(can){
     // отмена (AbortError) — не ошибка; остальное тоже молча, строкой в журнал
     try{
-      Promise.resolve(navigator.share({ files:[f] })).then(() => pcLog("card-share", { how:"shared" }),
-        err => pcLog("card-share", { how:err && err.name === "AbortError" ? "cancel" : "fail:" + String(err && err.name || err).slice(0, 30) }));
-    }catch(e){ pcLog("card-share", { how:"fail:" + String(e && e.name || e).slice(0, 30) }); }
+      card.sharing = true;
+      Promise.resolve(navigator.share({ files:[f] })).then(() => { card.sharing = false; pcLog("card-share", { how:"shared" }); },
+        err => { card.sharing = false; pcLog("card-share", { how:err && err.name === "AbortError" ? "cancel" : "fail:" + String(err && err.name || err).slice(0, 30) }); });
+    }catch(e){ card.sharing = false; pcLog("card-share", { how:"fail:" + String(e && e.name || e).slice(0, 30) }); }
+    return;
+  }
+  const touchOnly = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches;
+  if(touchOnly){                                            // телефон без «Поделиться» с файлом (старый iOS, браузер внутри приложения): скачивание там молчит
+    try{ const w = window.open(card.url, "_blank"); pcLog("card-share", { how:w ? "open" : "fail:open" }); }catch(e){ pcLog("card-share", { how:"fail:open" }); }
     return;
   }
   try{                                                      // на компьютере «Поделиться» с файлом нет — картинка скачивается
@@ -388,7 +501,11 @@ function postcardShow(snap, from){
   };
   const wait = pcMissing(snap, card.ph);
   if(!wait.length) finish();
-  else Promise.race([Promise.all(wait), new Promise(res => setTimeout(res, PC_WAIT_MS))]).then(finish, finish);
+  else {
+    let painted = false;
+    Promise.race([Promise.all(wait), new Promise(res => setTimeout(res, PC_WAIT_MS))]).then(() => { painted = true; finish(); }, () => { painted = true; finish(); });
+    Promise.all(wait).then(() => { if(painted && PC === card && !card.sharing){ if(card.url) pcRevoke(card.url); card.blob = card.file = card.url = null; if(pcEl) pcEl.share.disabled = true; finish(); } }, () => {});   // опоздавшее — дорисовать
+  }
   pcLog("card", { from:card.from, to:snap.to, ph:card.ph });
   return true;
 }
@@ -398,18 +515,21 @@ function postcardHide(how){
   if(card.url) pcRevoke(card.url);
   if(!pcEl) return;
   const root = pcEl.root;
-  root.classList.remove("on", "ready");
-  setTimeout(() => { if(!PC) root.hidden = true; }, 280);
+  root.classList.remove("on", "ready"); root.classList.add("closing");   // 280 мс гаснет и ещё ловит касания: второй тап не уходит в тетрадь
+  setTimeout(() => { root.classList.remove("closing"); if(!PC) root.hidden = true; }, 280);
+  if(typeof eveIdleAt !== "undefined") eveIdleAt = performance.now();   // кольцо «тронь здесь» не вспыхивает сразу после открытки
 }
 
 // ─────────────────────────── ночной кадр: тап по карточке над стойкой (evening.js зовёт под typeof)
 function pcNightAt(cx, cy){
   if(typeof nightFrameOn !== "function" || !nightFrameOn() || typeof nightRow !== "function" || typeof nightSnaps !== "function") return null;
   const G = eveGeo(), p = evePt(cx, cy), R = nightRow(G), pad = 4*G.u;
-  const hit = (C, s) => C && s && s.img && p.x >= C.x - pad && p.x <= C.x + C.s + pad && p.y >= C.y - pad && p.y <= C.y + C.s + pad;
+  // сборка 111: в облике мелками мишень — весь лист открытки (nightCardBox), в прежнем — квадрат снимка
+  const box = (i, old) => typeof nightCardBox === "function" ? nightCardBox(R, i, old) : (C => C && { x:C.x, y:C.y, w:C.s, h:C.s })(old ? R.past[i] : R.cells[i]);
+  const hit = (B, s) => B && s && s.img && p.x >= B.x - pad && p.x <= B.x + B.w + pad && p.y >= B.y - pad && p.y <= B.y + B.h + pad;
   const today = nightSnaps(), past = typeof nightPast === "function" ? nightPast() : [];
-  for(let i = 0; i < R.cells.length; i++) if(hit(R.cells[i], today[i])) return today[i];
-  for(let i = 0; i < R.past.length; i++) if(hit(R.past[i], past[i])) return past[i];   // вчерашние, строкой ниже
+  for(let i = 0; i < R.cells.length; i++) if(hit(box(i, false), today[i])) return today[i];
+  for(let i = 0; i < R.past.length; i++) if(hit(box(i, true), past[i])) return past[i];   // вчерашние, строкой ниже
   return null;
 }
 function postcardDown(id, cx, cy){

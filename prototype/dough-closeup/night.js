@@ -22,6 +22,11 @@ const NIGHT_LOOK_Y = 2/3;              // роти в руке выше этой
 const NIGHT_DOG = { w:100, h:56, left:8, bottom:8, pad:14 };   // CSS px: рамка пса и запас зоны «ему»
 const NIGHT_SIL = 2.5;                 // CSS px: на сколько тёмный силуэт под псом шире его самого (только поверх роти в руке)
 const NIGHT_FUR = "#d9d2c0", NIGHT_EAR = "#8b7f6e", NIGHT_DARK = "#1d150e";
+// сборка 111 (облик мелками): снимки ночного кадра — маленькие открытки на верёвке. Раз в NIGHT_SWAY.every секунд по ним
+// проходит ветерок: каждая чуть качается на прищепке (как негорящая лампа — то, что шевельнулось, зовёт тронуть).
+const NIGHT_SWAY = { every:6.5, first:1.4, lag:0.32, s:2.4, a:0.085 };   // с, с, с, с, рад
+const NIGHT_TILT = [-0.030, 0.022, -0.014], NIGHT_TILT_PAST = [0.020, -0.026, 0.012];   // как повешены: постоянный наклон, рад
+const NIGHT_VEIL = 0.30, NIGHT_VEIL_PAST = 0.22;       // доля сумерек кадра на листе; вчерашние темнее ещё на столько
 
 function nightFresh(){ return { v:NIGHT_V, dog:0, shown:false }; }
 let NGT = nightFresh();
@@ -115,16 +120,27 @@ function nightRow(G){
   return { side, markH, cells:[0, 1, 2].map(i => ({ x:x0 + i*(side + gap), y:y0, s:side, mx:x0 + i*(side + gap) + side/2, my:y0 + side + markH*0.55 })),
     past:past ? [0, 1, 2].map(i => ({ x:x0 + i*(side + gap), y:y0 + side + markH + rowGap, s:side })) : [] };
 }
+// Облик мелками с маленькими открытками (postcard.js) — иначе прежние плоские карточки.
+function nightCrayon(){ return typeof crayonOn !== "undefined" && !!crayonOn && typeof postcardMini === "function"; }
+// Прямоугольник карточки (пиксели холста): его рисуют и по нему попадают. В прежнем облике — квадрат снимка; в облике
+// мелками сегодняшняя открытка закрывает и место метки под снимком, вчерашняя — чуть меньше своей клетки.
+function nightCardBox(R, i, past){
+  const C = past ? R.past[i] : R.cells[i];
+  if(!C) return null;
+  if(!nightCrayon()) return { x:C.x, y:C.y, w:C.s, h:C.s };
+  const q = C.s*0.035;
+  return past ? { x:C.x + q, y:C.y + 2*q, w:C.s - 2*q, h:C.s - 2*q } : { x:C.x - q, y:C.y, w:C.s + 2*q, h:C.s + R.markH };
+}
 // Где что, в CSS px окна — для проверок касаниями.
 function nightSpots(){
   const G = eveGeo(), D = nightDogBox(G), R = nightRow(G), r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
-  const c = (x, y) => ({ x:r.left + x*k, y:r.top + y*ky });
+  const c = (x, y) => ({ x:r.left + x*k, y:r.top + y*ky }), bx = B => B && { ...c(B.x, B.y), w:B.w*k, h:B.h*ky };
   return { pose:nightDogPose(), wants:nightDogWants(), eaten:NGT.dog, lookY:r.top + r.height*NIGHT_LOOK_Y,
     dog:c((D.x0 + D.x1)/2, (D.y0 + D.y1)/2), dogBox:{ ...c(D.x0, D.y0), w:D.w*k, h:D.h*ky },
     zone:{ x1:r.left + D.zone.x1*k, y0:r.top + D.zone.y0*ky },
     frame:nightFrameOn(), gifts:typeof GST !== "undefined" ? GST.gifts.slice() : [],
-    cards:nightFrameOn() ? nightSnaps().map((s, i) => ({ to:s.to, ...c(R.cells[i].x, R.cells[i].y), s:R.cells[i].s*k, markY:r.top + R.cells[i].my*ky })) : [],
-    past:nightFrameOn() ? nightPast().map((s, i) => ({ to:s.to, ...c(R.past[i].x, R.past[i].y), s:R.past[i].s*k })) : [] };
+    cards:nightFrameOn() ? nightSnaps().map((s, i) => ({ to:s.to, ...c(R.cells[i].x, R.cells[i].y), s:R.cells[i].s*k, markY:r.top + R.cells[i].my*ky, box:bx(nightCardBox(R, i, false)) })) : [],
+    past:nightFrameOn() ? nightPast().map((s, i) => ({ to:s.to, ...c(R.past[i].x, R.past[i].y), s:R.past[i].s*k, box:bx(nightCardBox(R, i, true)) })) : [] };
 }
 
 // ─────────────────────────── кадр
@@ -186,9 +202,49 @@ function nightDrawUnder(g, sx, sy, G){ if(!eveDev) nightDogDraw(g, sx, sy, G); }
 // Роти в руке закрыл бы пса — пока его несут, пёс рисуется поверх (как гостья): видно, кому несёшь.
 // Шерсть почти одного тона с роти — под пса кладётся тёмный силуэт, иначе читались только ухо, глаз и нос.
 function nightDrawOver(g, sx, sy, G){ if(!eveDev && nightCarried()){ nightDogDraw(g, sx, sy, G, true); nightDogDraw(g, sx, sy, G); } }
+// Качание открытки i в момент t (с): ветерок проходит по ряду слева направо и затухает.
+function nightSwayAt(i, t){
+  const W = NIGHT_SWAY, tt = (t % W.every) - W.first - i*W.lag;
+  return tt <= 0 || tt >= W.s ? 0 : W.a*Math.exp(-1.5*tt)*Math.sin(tt*6);
+}
+let nightStill = null;                 // не качать: «уменьшить движение» в настройках телефона
+function nightCalm(){
+  if(nightStill === null){ try{ nightStill = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){ nightStill = false; } }
+  return nightStill;
+}
+// Ночной кадр в облике мелками: снимки вечера — маленькие открытки (postcard.js) на верёвке, каждая на прищепке, чуть
+// криво; на открытке сам роти, кружок «кому ушёл» и время подачи рукой. Вчерашние — ниже, на своей верёвке: мельче,
+// темнее, без метки. Открытка под пальцем чуть сжимается; тап открывает её большую (postcardDown / postcardUp).
+function nightDrawCards(g, sx, sy, G){
+  const R = nightRow(G), u = G.u, k = u*sx, t = nightCalm() ? 0 : performance.now()/1000;
+  const dusk = EVE.lamp ? 0 : typeof crayonDim === "function" ? crayonDim() : 0.5;
+  const ink = typeof CRAYON_PH !== "undefined" && CRAYON_PH[crayonPhase] ? CRAYON_PH[crayonPhase].ink : "#3a2a24";
+  const press = typeof postcardPressed === "function" ? postcardPressed() : null;
+  const row = (snaps, past) => {
+    const B = snaps.map((s, i) => nightCardBox(R, i, past)).filter(Boolean);
+    if(!B.length) return;
+    // верёвка: от края до края кадра, провисает между прищепками; рисуется раньше открыток
+    const y0 = B[0].y - 1.5*u, pts = [[-4*u, y0 - 13*u]];
+    B.forEach((b, i) => { if(i) pts.push([(B[i - 1].x + B[i - 1].w + b.x)/2, y0 + 1.8*u]); pts.push([b.x + b.w/2, y0]); });
+    pts.push([G.W + 4*u, y0 - 10*u]);
+    g.save(); g.strokeStyle = ink; g.globalAlpha = past ? 0.5 : 0.8; g.lineWidth = Math.max(1, 1.3*k); g.lineCap = "round"; g.lineJoin = "round"; g.beginPath();
+    g.moveTo(pts[0][0]*sx, pts[0][1]*sy);
+    for(let i = 1; i < pts.length - 1; i++){ const a = pts[i], b = pts[i + 1], last = i === pts.length - 2; g.quadraticCurveTo(a[0]*sx, a[1]*sy, (last ? b[0] : (a[0] + b[0])/2)*sx, (last ? b[1] : (a[1] + b[1])/2)*sy); }
+    g.stroke(); g.restore();
+    snaps.forEach((s, i) => {
+      const b = B[i]; if(!b) return;
+      const down = press === s;
+      postcardMini(g, s, b.x*sx, b.y*sy, b.w*sx, b.h*sy, k, { seed:(past ? 4.1 : 1.7) + i*1.3, plain:past, pin:true, px:0.5, py:0,
+        veil:dusk*NIGHT_VEIL + (past ? NIGHT_VEIL_PAST : 0), rot:down ? 0 : (past ? NIGHT_TILT_PAST : NIGHT_TILT)[i] + nightSwayAt(i + (past ? 1.5 : 0), t), press:down });
+    });
+  };
+  row(nightPast(), true);                                  // вчерашние — под сегодняшними: их верёвка и прищепки не лезут на сегодняшние листы
+  row(nightSnaps().slice(0, EVE_BALLS), false);
+}
 // Метка под карточкой — те же, что в тетради (notebook.js), мельче.
 function nightDraw(g, sx, sy, G){
   if(!nightFrameOn() || typeof nbMark !== "function") return;
+  if(nightCrayon()){ nightDrawCards(g, sx, sy, G); return; }
   const R = nightRow(G), u = G.u, q = Math.max(1, 3*u);
   nightSnaps().slice(0, EVE_BALLS).forEach((s, i) => {
     const C = R.cells[i], im = typeof nbPic === "function" ? nbPic(s.img) : null;
