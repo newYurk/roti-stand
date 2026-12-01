@@ -87,7 +87,7 @@ function crayonDrawTable(g, sx, sy){
       g.fillStyle = crayonTablePat; g.fillRect(0, 0, W, H);
     }
   }
-  if(panKnock){ g.save(); g.translate(0, panKnock*sy); }
+  if(panKnock){ g.save(); g.translate(0, -panKnock*sy); }
   const pcx = prX(panC.x, panC.y)*sx, pcy = prY(panC.x, panC.y)*sy, rx = PAN_R*sx, ry = PAN_R*TILT*sy;
   crayonEllipse(g, pcx, pcy + ry*0.10, rx*1.14, ry*1.16, "rgba(40,25,20,0.35)", 0.020, 1.1);   // тень на столе
   crayonEllipse(g, pcx, pcy, rx*1.07, ry*1.07, "#1f1d22", 0.016, 2.3);                         // борт
