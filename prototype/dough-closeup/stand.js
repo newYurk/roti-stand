@@ -993,6 +993,8 @@ function onButter(p,client){
 function butterFree(){
   if(typeof EVE==="undefined" || eveDev) return true;
   const sheet=typeof document!=="undefined" && document.getElementById("radioSheet");
+  if(typeof notebookOpen==="function" && notebookOpen()) return false;    // тетрадь открыта — касание её
+  if(typeof postcardOpen==="function" && postcardOpen()) return false;
   return !!EVE.lamp && !EVE.lid && !EVE.over && !(sheet && sheet.hidden===false);
 }
 function oilMul(f){
@@ -8381,7 +8383,14 @@ function drawOilBottle(g, sx, sy){
   g.restore();
 }
 function drawButterBlock(g, sx, sy){
-  if(oilBottleOn()){ if(!(typeof EVE!=="undefined" && EVE.lid && !eveDev)) drawOilBottle(g, sx, sy); return; }   // под крышкой бутылочку убирают: она выше крышки и торчала бы из-за неё
+  if(oilBottleOn()){
+    if(typeof EVE!=="undefined" && EVE.lid && !eveDev) return;   // под крышкой бутылочку убирают: она выше крышки и торчала бы из-за неё
+    const held = fatGesture && panKnock;                         // в руке она не прыгает вместе с тавой при стуке
+    if(held){ g.save(); g.translate(0, panKnock*sy); }
+    drawOilBottle(g, sx, sy);
+    if(held) g.restore();
+    return;
+  }   // под крышкой бутылочку убирают: она выше крышки и торчала бы из-за неё
   const P=(x,y)=>({x:prX(x,y)*sx,y:prY(x,y)*sy});
   const b=butterSpot(), tx=-Math.sin(b.a), ty=Math.cos(b.a), nx=Math.cos(b.a), ny=Math.sin(b.a);
   const left=Math.sqrt(butterLeft), L=PAN_R*.09*left, W=PAN_R*.06*left, H=PAN_R*.035*TILT*butterLeft;

@@ -287,7 +287,7 @@ const PC_CSS = `
   opacity:0; transition:opacity .24s ease; touch-action:none; }
 #postcard[hidden]{ display:none; }
 #postcard.on{ opacity:1; }
-#postcard:not(.on){ pointer-events:none; }
+#postcard:not(.on):not(.closing){ pointer-events:none; }
 #postcard canvas{ position:static; inset:auto; display:block; width:auto; height:auto; }
 #postcard #pcCard{ flex:none; max-width:100%; max-height:calc(100% - 128px); aspect-ratio:4/5;
   opacity:0; transform:scale(.97); transition:opacity .22s ease, transform .26s ease; }
@@ -315,7 +315,7 @@ function pcBuild(){
   pcIcons();
   // «Поделиться» зовётся прямо в обработчике касания: iOS не пускает его после ожидания.
   pcEl.share.addEventListener("click", e => { e.stopPropagation(); pcShare(); });
-  pcEl.keep.addEventListener("click", e => { e.stopPropagation(); postcardHide("keep"); });
+  pcEl.keep.addEventListener("click", e => { e.stopPropagation(); if(PC && performance.now() - PC.at < 350) return; postcardHide("keep"); });   // двойной тап по снимку не закрывает открытку
   root.addEventListener("click", e => {
     if(!PC || e.target === pcEl.card) return;               // тап по самому листу ничего не делает
     if(performance.now() - PC.at < 350) return;             // касание, которым карточку открыли
@@ -352,16 +352,22 @@ function pcShare(){
   const card = PC;
   if(!card || !card.url) return;
   const now = performance.now();
-  if(now - (card.sharedAt || -1e9) < 900) return;           // второй тап подряд: меню уже открывается
+  if(card.sharing || now - (card.sharedAt || -1e9) < 400) return;   // меню уже открыто или открывается
   card.sharedAt = now;
   const f = card.file; let can = false;
   try{ can = !!f && typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files:[f] }); }catch(e){ can = false; }
   if(can){
     // отмена (AbortError) — не ошибка; остальное тоже молча, строкой в журнал
     try{
-      Promise.resolve(navigator.share({ files:[f] })).then(() => pcLog("card-share", { how:"shared" }),
-        err => pcLog("card-share", { how:err && err.name === "AbortError" ? "cancel" : "fail:" + String(err && err.name || err).slice(0, 30) }));
-    }catch(e){ pcLog("card-share", { how:"fail:" + String(e && e.name || e).slice(0, 30) }); }
+      card.sharing = true;
+      Promise.resolve(navigator.share({ files:[f] })).then(() => { card.sharing = false; pcLog("card-share", { how:"shared" }); },
+        err => { card.sharing = false; pcLog("card-share", { how:err && err.name === "AbortError" ? "cancel" : "fail:" + String(err && err.name || err).slice(0, 30) }); });
+    }catch(e){ card.sharing = false; pcLog("card-share", { how:"fail:" + String(e && e.name || e).slice(0, 30) }); }
+    return;
+  }
+  const touchOnly = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches;
+  if(touchOnly){                                            // телефон без «Поделиться» с файлом (старый iOS, браузер внутри приложения): скачивание там молчит
+    try{ const w = window.open(card.url, "_blank"); pcLog("card-share", { how:w ? "open" : "fail:open" }); }catch(e){ pcLog("card-share", { how:"fail:open" }); }
     return;
   }
   try{                                                      // на компьютере «Поделиться» с файлом нет — картинка скачивается
@@ -388,7 +394,11 @@ function postcardShow(snap, from){
   };
   const wait = pcMissing(snap, card.ph);
   if(!wait.length) finish();
-  else Promise.race([Promise.all(wait), new Promise(res => setTimeout(res, PC_WAIT_MS))]).then(finish, finish);
+  else {
+    let painted = false;
+    Promise.race([Promise.all(wait), new Promise(res => setTimeout(res, PC_WAIT_MS))]).then(() => { painted = true; finish(); }, () => { painted = true; finish(); });
+    Promise.all(wait).then(() => { if(painted && PC === card && !card.sharing){ if(card.url) pcRevoke(card.url); card.blob = card.file = card.url = null; if(pcEl) pcEl.share.disabled = true; finish(); } }, () => {});   // опоздавшее — дорисовать
+  }
   pcLog("card", { from:card.from, to:snap.to, ph:card.ph });
   return true;
 }
@@ -398,8 +408,9 @@ function postcardHide(how){
   if(card.url) pcRevoke(card.url);
   if(!pcEl) return;
   const root = pcEl.root;
-  root.classList.remove("on", "ready");
-  setTimeout(() => { if(!PC) root.hidden = true; }, 280);
+  root.classList.remove("on", "ready"); root.classList.add("closing");   // 280 мс гаснет и ещё ловит касания: второй тап не уходит в тетрадь
+  setTimeout(() => { root.classList.remove("closing"); if(!PC) root.hidden = true; }, 280);
+  if(typeof eveIdleAt !== "undefined") eveIdleAt = performance.now();   // кольцо «тронь здесь» не вспыхивает сразу после открытки
 }
 
 // ─────────────────────────── ночной кадр: тап по карточке над стойкой (evening.js зовёт под typeof)
