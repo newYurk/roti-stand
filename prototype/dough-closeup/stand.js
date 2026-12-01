@@ -7983,29 +7983,29 @@ function pointInPoly(P, x, y){
   }
   return inside;
 }
-function pathSheetOutline(g, sx, ox, sy, oy, extraY){
-  const c = centerOfSheet();
+function pathSheetOutline(g, sx, ox, sy, oy, extraY, into, AX, AY){   // into — Path2D вместо пути холста; AX, AY — точки листа в руке (иначе dX, dY)
+  const c = centerOfSheet(), T = into || g; AX = AX || dX; AY = AY || dY;
   const bins = 28;
   const xs = new Float32Array(bins), ys = new Float32Array(bins), cn = new Uint8Array(bins);
   for(const i of edgeNodes){
     if(conDeg && conDeg[i]<=0) continue;
     let b = Math.floor((Math.atan2(py[i]-c.y, px[i]-c.x)+Math.PI)/(2*Math.PI)*bins);
     if(b<0) b=0; else if(b>=bins) b=bins-1;
-    xs[b]+=prX(dX[i],dY[i])*sx+ox;          // та же сглаженная кромка, что у ячеек (draw зовёт rimDraw раньше)
-    ys[b]+=prY(dX[i],dY[i])*sy+oy+(extraY||0);
+    xs[b]+=prX(AX[i],AY[i])*sx+ox;          // та же сглаженная кромка, что у ячеек (draw зовёт rimDraw раньше)
+    ys[b]+=prY(AX[i],AY[i])*sy+oy+(extraY||0);
     cn[b]++;
   }
   const P=[];
   for(let b=0;b<bins;b++) if(cn[b]) P.push({x:xs[b]/cn[b], y:ys[b]/cn[b]});
   if(P.length<8) return false;
-  g.beginPath();
+  if(!into) g.beginPath();
   const last=P[P.length-1];
-  g.moveTo((P[0].x+last.x)*0.5, (P[0].y+last.y)*0.5);
+  T.moveTo((P[0].x+last.x)*0.5, (P[0].y+last.y)*0.5);
   for(let i=0;i<P.length;i++){
     const n=P[(i+1)%P.length];
-    g.quadraticCurveTo(P[i].x, P[i].y, (P[i].x+n.x)*0.5, (P[i].y+n.y)*0.5);
+    T.quadraticCurveTo(P[i].x, P[i].y, (P[i].x+n.x)*0.5, (P[i].y+n.y)*0.5);
   }
-  g.closePath();
+  T.closePath();
   return true;
 }
 
@@ -8068,10 +8068,10 @@ function draw(){
     }
     if(xf){
       const gx = xf.cx + xf.ox, gy = xf.cy + xf.oy, gr = sheetRadius()*1.03;
-      g.fillStyle = shadeFill(g, "rgba(6,3,1,0.42)", action.state === "LAY" || (action.state === "CARRY" && carryOverPan()));
+      sheetShade(g, "rgba(6,3,1,0.42)", false, B => pathSheetOutline(g, sx, ox, sy, oy, 0, B, X, Y), () => {
       g.beginPath();
       g.ellipse(prX(gx,gy)*sx+ox, prY(gx,gy)*sy+oy, gr*sx, gr*TILT*sy, 0, 0, Math.PI*2);
-      g.fill();
+      g.fill(); });
     }
     const onPan = phase === "PAN";
     const Hmap = (stepNo===1 && flatH) ? flatH : thick;
@@ -8086,12 +8086,12 @@ function draw(){
       const c0 = bodyC, r0 = Math.max(R0, sheetRadius());
       const x = prX(c0.x,c0.y)*sx+ox, y = prY(c0.x,c0.y)*sy+oy;
       const rx = r0*sx, ry = r0*TILT*sy;
-      g.fillStyle = shadeFill(g, "rgba(10,6,2,0.22)");
+      sheetShade(g, "rgba(10,6,2,0.22)", false, B => useHull ? pathSheetOutline(g, sx, ox, sy, oy, 0, B) : (B.ellipse(x, y, rx, ry, 0, 0, Math.PI*2), true), () => {
       if(useHull && pathSheetOutline(g, sx, ox, sy, oy, r0*TILT*sy*0.07)){
         g.fill();
       } else {
         g.beginPath(); g.ellipse(x, y+ry*0.07, rx*1.06, ry*1.08, 0, 0, Math.PI*2); g.fill();
-      }
+      } });
       g.save();
       if(!(useHull && pathSheetOutline(g, sx, ox, sy, oy, 0))){
         g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
@@ -8123,11 +8123,11 @@ function draw(){
       });
     } else if(!onPan && !xf){
       const c0 = bodyC, r0 = sheetRadius();
-      g.fillStyle = shadeFill(g, "rgba(10,6,2,0.20)");
+      sheetShade(g, "rgba(10,6,2,0.20)", false, B => pathSheetOutline(g, sx, ox, sy, oy, 0, B), () => {
       g.beginPath();
       g.ellipse(prX(c0.x,c0.y)*sx+ox, prY(c0.x,c0.y)*sy+oy + r0*TILT*sy*0.05,
                 r0*1.03*sx, r0*1.04*TILT*sy, 0, 0, Math.PI*2);
-      g.fill();
+      g.fill(); });
     }
     // Сборка 94: целый лист на столе — одним размытым слоем (drawSheetSoft), без граней ячеек и без
     // «заплат» у дыр; дыры поверх него — тёмные ячейки и рваная кромка (drawHoleRims).
@@ -8372,6 +8372,17 @@ function oilBottleOn(){ return typeof crayonOn!=="undefined" && crayonOn && type
 // #114: тень в облике мелками — штрих (узор crayonShade из crayon.js) вместо серого пятна; old — прежняя заливка
 // (облик выключен, Node). dark — тень на чёрной таве.
 function shadeFill(g, old, dark){ return (typeof crayonShade==="function" && crayonShade(g, dark)) || old; }
+// Тень под листом теста. Лист полупрозрачный: штрих под ним читался бы полосками на самом тесте, поэтому под листом
+// тень остаётся ровной, как была (old), а штрих ложится только там, где тень выглядывает из-под кромки.
+// draw() строит путь тени и заливает его текущим fillStyle; body(P) кладёт контур листа в Path2D (false — контура нет).
+function sheetShade(g, old, dark, body, draw){
+  const pat=typeof crayonShade==="function" && typeof Path2D!=="undefined" ? crayonShade(g, dark) : null;
+  const B=pat ? new Path2D() : null;
+  if(!B || !body(B)){ g.fillStyle=old; draw(); return; }
+  g.save(); g.clip(B); g.fillStyle=old; draw(); g.restore();
+  const out=new Path2D(); out.rect(-1e5,-1e5,2e5,2e5); out.addPath(B);
+  g.save(); g.clip(out,"evenodd"); g.fillStyle=pat; draw(); g.restore();
+}
 function oilBottleBox(){                                    // где она стоит, пиксели холста: дно — на месте бруска
   const b=butterSpot(), x=prX(b.x,b.y), y=prY(b.x,b.y), w=PAN_R*.13, h=PAN_R*.36;
   return {x:x-w/2, y:y+PAN_R*.035-h, w, h};
