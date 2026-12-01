@@ -151,6 +151,42 @@ test('(c) a different shape on the next roti of the same evening is allowed', ()
   assert.equal(h.run('__notes'), 2); assert.equal(h.run('shapeSt.seen.has("boat")&&shapeSt.seen.has("cat")'), true);
 });
 
+// ── (f) показанная фигура доигрывает своё (приёмка 01.12) ────────────────────────────────────────
+// сдвиг всего блюда на экране на __off px холста: так в трафарете изображается дрожь пальцев и уход с места
+const shiftable = h => h.run('{const s=__screen;globalThis.__off=0;globalThis.__screen=p=>{const q=s(p);return{x:q.x+__off,y:q.y};};}');
+test('(f) a shown figure survives finger jitter (3 px) and plays to its end', () => {
+  const h = stencilDish('house'); shiftable(h); h.run('dishPinch={gesture:true};dishSpread=6;');
+  frames(h, 40); assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'house');
+  for (let i = 0; i < 60; i++) { h.run(`__off=${i % 2 ? 3 : -3};`); frames(h, 1); }      // секунду пальцы дрожат на ±3 px
+  assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'house'); assert.equal(h.run('shapeSt.fig.out'), null);
+  frames(h, 120); assert.equal(h.run('shapeSt.fig'), null); assert.equal(h.run('__notes'), 1);
+});
+test('(f) fingers released: the pieces slide back, the outline stays for the rest of its time', () => {
+  const h = stencilDish('boat'); h.run('dishPinch={gesture:true};dishSpread=6;');
+  frames(h, 40); h.run('dishPinch=null;dishSpread=1;');
+  frames(h, 60); assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'boat'); assert.equal(h.run('shapeSt.fig.out'), null);
+  frames(h, 120); assert.equal(h.run('shapeSt.fig'), null);
+});
+test('(f) moved clearly away (60 px): the outline fades in ≈0.2 s instead of vanishing in one frame; no second line', () => {
+  const h = stencilDish('fish'); shiftable(h); h.run('dishPinch={gesture:true};dishSpread=6;');
+  frames(h, 80); h.run('__off=60;'); frames(h, 2);
+  assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'fish', 'still drawn on the next frames'); assert.notEqual(h.run('shapeSt.fig.out'), null);
+  frames(h, 20); assert.equal(h.run('shapeSt.fig'), null, 'gone ≈0.33 s later');
+  frames(h, 60); assert.equal(h.run('__notes'), 1); assert.equal(h.run('shapeSt.shown'), true);
+});
+test('(f) moved away while the outline was still fading in: nobody saw it, the roti keeps its chance', () => {
+  const h = stencilDish('leaf'); shiftable(h); h.run('dishPinch={gesture:true};dishSpread=6;');
+  frames(h, 30); assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'leaf'); assert.ok(h.run('performance.now()-shapeSt.fig.t0') < 300);
+  h.run('__off=60;'); frames(h, 20); assert.equal(h.run('shapeSt.fig'), null);
+  assert.equal(h.run('shapeSt.shown'), false); assert.equal(h.run('shapeSt.seen.has("leaf")'), false);
+  frames(h, 40); assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'leaf', 'held still again → it comes'); assert.equal(h.run('__notes'), 2);
+});
+test('(f) roti taken in hand (no table frames for 0.3 s): the outline does not come back', () => {
+  const h = stencilDish('house'); h.run('dishPinch={gesture:true};dishSpread=6;');
+  frames(h, 40); assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'house');
+  h.advance(300); frames(h, 1); assert.equal(h.run('shapeSt.fig'), null);
+});
+
 // ── (d) молчим при тёте Сом, до разведения и пока поворот движется ───────────────────────────────
 test('(d) nothing while tía Som speaks; she stops → the figure may come', () => {
   const h = stencilDish('tuktuk'); h.run('dishPinch={gesture:true};dishSpread=6;globalThis.somSaysRaw=()=>true;');

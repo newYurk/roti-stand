@@ -17,6 +17,11 @@ const SHAPE_THR = 0.80, SHAPE_MARGIN = 0.08;
 const SHAPE_SNAPS = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30];
 const SHAPE_FADE_IN = 500, SHAPE_HOLD = 1500, SHAPE_FADE_OUT = 600;
 const SHAPE_NOTE_MS = SHAPE_FADE_IN + SHAPE_HOLD + SHAPE_FADE_OUT + 200;
+// Приёмка 01.12: показанная фигура доигрывает своё. Дрожь пальцев её не гасит (раньше сдвиг опорной точки на 2 px
+// холста — 1 px экрана телефона — убирал контур в один кадр, а попытка на это роти уже была потрачена); отпустили
+// пальцы — контур остаётся над съезжающимися кусками. Ушли с места заметно (поворот ≈ 7° и больше) или сделали новый
+// рез — контур гаснет за SHAPE_FADE_FAST, а не пропадает.
+const SHAPE_AWAY = 0.06, SHAPE_FADE_FAST = 220, SHAPE_GAP_MS = 250;
 
 // Библиотека: фигуры из жизни героя, простые многоугольники (y вниз, единицы условные). Линии героя — до LINE_MAX знаков.
 const SHAPE_LIB = [
@@ -152,13 +157,33 @@ function shapeSilhouette(faces, screen, sx = 1, sy = 1) {
 }
 
 // ─── состояние кадра ───
-const shapeSt = { dish: null, eve: null, seen: new Set(), shown: false, sig: null, since: 0, checked: false, fig: null, dbg: "" };
+const shapeSt = { dish: null, eve: null, seen: new Set(), shown: false, sig: null, since: 0, checked: false, fig: null, dbg: "", last: 0 };
 const SHAPE_DEBUG = typeof location !== "undefined" && /[?&]shape=1(&|$)/.test(location.search || "");
 function shapeDbgText() { return shapeSt.dbg ? " · фигура: " + shapeSt.dbg : ""; }
-function shapeSigOf(screen) { const a = screen({ x: 0, y: 0 }), b = screen({ x: 1, y: 0 }); return [a.x, a.y, b.x, b.y, dishSpread]; }
+// Опорные точки — две точки самого материала: вершина первой грани теста и самая далёкая от неё. Поворот, который
+// блюдо запоминает на отпускании (rotateDish), сохраняет порядок граней и вершин, поэтому на экране эти точки не
+// прыгают (прежние (0,0) и (1,0) в координатах блюда после фиксации поворота оказывались в другом месте). Сдвиг кусков
+// в них не входит: разведение идёт пятым числом.
+function shapeRefs(faces) {
+  const c = shapeRefs.c; if (c && c.faces === faces) return c;
+  let a = null, b = null, far = -1;
+  for (const f of faces) {
+    if (f.kind !== "dough") continue;
+    const p = f.points[0]; if (!a) { a = b = p; continue; }
+    const d = (p.x - a.x) * (p.x - a.x) + (p.y - a.y) * (p.y - a.y); if (d > far) { far = d; b = p; }
+  }
+  return shapeRefs.c = { faces, a: a || { x: 0, y: 0 }, b: b || { x: 1, y: 0 } };
+}
+function shapeSigOf(screen, faces) { const r = shapeRefs(faces), a = screen(r.a), b = screen(r.b); return [a.x, a.y, b.x, b.y, dishSpread, faces.length]; }
 function shapeMoved(s, t) {
   for (let i = 0; i < 4; i++) if (Math.abs(s[i] - t[i]) > 2) return true;
-  return Math.abs(s[4] - t[4]) > 0.08;
+  return Math.abs(s[4] - t[4]) > 0.08 || s[5] !== t[5];
+}
+// Показанная фигура: ушли ли куски с того места, где она появилась (разведение не в счёт: куски съезжаются под ней)
+function shapeAway(s, t) {
+  const tol = Math.max(6, SHAPE_AWAY * Math.hypot(s[2] - s[0], s[3] - s[1]));
+  for (let i = 0; i < 4; i++) if (Math.abs(s[i] - t[i]) > tol) return true;
+  return s[5] !== t[5];                                  // новый рез (или отмена): граней стало другое число
 }
 function shapeQuiet() {
   if (typeof somSaysRaw === "function" && somSaysRaw()) return false;
@@ -166,14 +191,14 @@ function shapeQuiet() {
   return !dishGesture && !dishFlight && !dishMove;
 }
 // Одна проверка: считает, пишет в консоль при ?shape=1 и, если совпало и всё разрешено, запускает фигуру.
-function shapeCheck(faces, screen, now, sx, sy) {
+function shapeCheck(faces, screen, now, sx, sy, sig) {
   const sil = shapeSilhouette(faces, screen, sx, sy); if (!sil) return null;
   const r = shapeDecide(sil.grid), a = r.sc[0], b = r.sc[1];
   shapeSt.dbg = `${a.id} ${a.score.toFixed(2)} / ${b.id} ${b.score.toFixed(2)}`;
   if (SHAPE_DEBUG) console.log(`[shape] ${shapeSt.dbg}` + (r.hit ? " → СОВПАЛО" : "") + (r.hit && shapeSt.seen.has(a.id) ? " (уже была сегодня)" : ""));
   if (!r.hit || shapeSt.shown || shapeSt.seen.has(a.id)) return null;
   shapeSt.shown = true; shapeSt.seen.add(a.id);
-  shapeSt.fig = { id: a.id, snap: a.snap, map: sil.map, t0: now, sx, sy };
+  shapeSt.fig = { id: a.id, snap: a.snap, map: sil.map, t0: now, sx, sy, sig, out: null };
   const line = shapeLibrary().find(s => s.id === a.id).line;
   dishNote(line); dish.noteUntil = now + SHAPE_NOTE_MS;
   return a.id;
@@ -184,17 +209,28 @@ function shapeFrame(g, screen, faces, sx, sy) {
   const now = performance.now(), S = shapeSt;
   if (S.dish !== dish) { S.dish = dish; S.shown = false; shapeReset(); S.dbg = ""; }
   if (typeof EVE !== "undefined" && S.eve !== EVE) { S.eve = EVE; S.seen = new Set(); }
-  if (dishSpread < SHAPE_SPREAD_MIN) { shapeReset(); return; }
-  const sig = shapeSigOf(screen);
-  if (!S.sig || shapeMoved(S.sig, sig)) { S.sig = sig; S.since = now; S.checked = false; S.fig = null; }
-  if (!S.checked && !S.fig && now - S.since >= SHAPE_STILL_MS && shapeQuiet()) { S.checked = true; shapeCheck(faces, screen, now, sx, sy); }
-  if (S.fig) shapeDraw(g, sx, sy, now);
+  if (S.fig && now - S.last > SHAPE_GAP_MS) S.fig = null;   // роти брали в руку (кадры на столе не шли): контур не возвращается
+  S.last = now;
+  const sig = shapeSigOf(screen, faces);
+  if (S.fig) {                                             // показанная фигура доигрывает своё (см. SHAPE_AWAY)
+    const F = S.fig;
+    if (F.out === null && shapeAway(F.sig, sig)) {
+      F.out = now;
+      // ушли, пока контур только проявлялся, — его никто не видел: попытка на это роти не потрачена
+      if (now - F.t0 < SHAPE_FADE_IN) { S.shown = false; S.seen.delete(F.id); if (dish.noteUntil) dish.noteUntil = now; }
+    }
+    shapeDraw(g, sx, sy, now);
+  }
+  if (dishSpread < SHAPE_SPREAD_MIN) { S.sig = null; S.checked = false; return; }
+  if (!S.sig || shapeMoved(S.sig, sig)) { S.sig = sig; S.since = now; S.checked = false; }
+  if (!S.checked && !S.fig && now - S.since >= SHAPE_STILL_MS && shapeQuiet()) { S.checked = true; shapeCheck(faces, screen, now, sx, sy, sig); }
 }
 // Контур: тонкий, тёплый, слегка «от руки» — вершины с детерминированным дрожанием, два прохода.
 function shapeDraw(g, sx, sy, now) {
   const F = shapeSt.fig, t = now - F.t0, total = SHAPE_FADE_IN + SHAPE_HOLD + SHAPE_FADE_OUT;
-  if (t >= total) { shapeSt.fig = null; return; }
-  const alpha = t < SHAPE_FADE_IN ? t / SHAPE_FADE_IN : t < SHAPE_FADE_IN + SHAPE_HOLD ? 1 : 1 - (t - SHAPE_FADE_IN - SHAPE_HOLD) / SHAPE_FADE_OUT;
+  let alpha = t < SHAPE_FADE_IN ? t / SHAPE_FADE_IN : t < SHAPE_FADE_IN + SHAPE_HOLD ? 1 : 1 - (t - SHAPE_FADE_IN - SHAPE_HOLD) / SHAPE_FADE_OUT;
+  if (F.out !== null) alpha *= 1 - (now - F.out) / SHAPE_FADE_FAST;
+  if (t >= total || alpha <= 0) { shapeSt.fig = null; return; }
   const M = F.map, sn = F.snap, k = sn.map, N = SHAPE_N;
   g.save(); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(1.2, 2 * sx);
   let seed = 0; for (const ch of F.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
