@@ -3436,6 +3436,8 @@ function* dishFacesSteps(g,faces,screen,H,zk,shadow=true,shift=null,noShadow=nul
     // На столе тень гуще и длиннее: куски читаются отдельными брусками (владелица 17.09: «плоско»).
     const onTable=dish && dish.mode!=="fold";
     g.fillStyle=onTable ? "rgba(12,7,3,.5)" : "rgba(18,10,4,.34)";
+    // #114: в облике мелками — штрих; только на холсте кадра и его слоях (снимок тетради рисуется как раньше)
+    if(seamOn && shadow && g.canvas && g.canvas.width===cv.width) g.fillStyle=shadeFill(g,g.fillStyle,!onTable);
     const holesOut=shadow && dishHolesOpen(faces);
     if(holesOut){ g.save(); clipOutDishHoles(g,screen); }
     for(let i=0;i<faces.length && shadow;i++){
@@ -3729,7 +3731,7 @@ function drawDishFlight(g,sx,sy,pose){
   };
   // Тень остаётся на стали и слегка сжимается, пока лист в воздухе.
   const c=place(pivot,0), r=(F.radius||.8)*.85*pose.scale*(1-.25*rise);
-  g.fillStyle="rgba(6,3,1,.32)"; g.beginPath();
+  g.fillStyle=shadeFill(g,"rgba(6,3,1,.32)",true); g.beginPath();
   g.ellipse(c.x,c.y,r*sx,r*TILT*sy,0,0,Math.PI*2); g.fill();
   // Объём летит вместе с листом: без высот верх конверта в первом кадре падал на ~20 px
   // и прыгал обратно при посадке. На ребре (середина маха) толщина сходит к нулю.
@@ -4161,6 +4163,16 @@ function renderDishTable(faces,screen,H,zk,W,Hc,s,opts={}){
   const rb=Math.max(1,Math.round(1.5*s)), NOu=OWu*OHu;
   boxSum(sh,sh,A.s1,OWu,OHu,rb);
   const norm=1/((2*rb+1)*(2*rb+1));
+  // #114: в облике мелками тень роти на доске — косой штрих тёплого тёмного цвета часа с чётким краем, а не размытое
+  // серо-бурое пятно: полосы «\» шагом hp, между ними слабая заливка (как в узоре crayonShade)
+  const hat=typeof crayonOn!=="undefined" && crayonOn && typeof crayonShadeCol==="function" ? /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(crayonShadeCol()) : null;
+  if(hat){
+    const hr=parseInt(hat[1],16), hg=parseInt(hat[2],16), hb=parseInt(hat[3],16), hp=Math.max(5,Math.round(6*s)), hw=Math.max(2,Math.round(2.4*s));
+    for(let q=0;q<NOu;q++) if(sh[q]>0){
+      const x=q%OWu, y=(q-x)/OWu, on=((x-y)%hp+hp)%hp<hw;
+      out[q*4]=hr; out[q*4+1]=hg; out[q*4+2]=hb; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*4)*(on ? .62 : .2)*255);
+    }
+  } else
   for(let q=0;q<NOu;q++) if(sh[q]>0){ out[q*4]=12; out[q*4+1]=7; out[q*4+2]=3; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*1.6)*.5*255); }
   const t2=performance.now();
   const cp=Math.max(.7,1.1*s), seam=Math.max(1,Math.round(1.2*s)), stat={fill:0,wallFill:0,rim:0,cutWall:0,crustDown:0,crustUp:0,low:0};
@@ -8056,7 +8068,7 @@ function draw(){
     }
     if(xf){
       const gx = xf.cx + xf.ox, gy = xf.cy + xf.oy, gr = sheetRadius()*1.03;
-      g.fillStyle = "rgba(6,3,1,0.42)";
+      g.fillStyle = shadeFill(g, "rgba(6,3,1,0.42)", action.state === "LAY" || (action.state === "CARRY" && carryOverPan()));
       g.beginPath();
       g.ellipse(prX(gx,gy)*sx+ox, prY(gx,gy)*sy+oy, gr*sx, gr*TILT*sy, 0, 0, Math.PI*2);
       g.fill();
@@ -8074,7 +8086,7 @@ function draw(){
       const c0 = bodyC, r0 = Math.max(R0, sheetRadius());
       const x = prX(c0.x,c0.y)*sx+ox, y = prY(c0.x,c0.y)*sy+oy;
       const rx = r0*sx, ry = r0*TILT*sy;
-      g.fillStyle = "rgba(10,6,2,0.22)";
+      g.fillStyle = shadeFill(g, "rgba(10,6,2,0.22)");
       if(useHull && pathSheetOutline(g, sx, ox, sy, oy, r0*TILT*sy*0.07)){
         g.fill();
       } else {
@@ -8111,7 +8123,7 @@ function draw(){
       });
     } else if(!onPan && !xf){
       const c0 = bodyC, r0 = sheetRadius();
-      g.fillStyle = "rgba(10,6,2,0.20)";
+      g.fillStyle = shadeFill(g, "rgba(10,6,2,0.20)");
       g.beginPath();
       g.ellipse(prX(c0.x,c0.y)*sx+ox, prY(c0.x,c0.y)*sy+oy + r0*TILT*sy*0.05,
                 r0*1.03*sx, r0*1.04*TILT*sy, 0, 0, Math.PI*2);
@@ -8357,6 +8369,9 @@ function drawFatStreak(g,sx,sy){
 // касание и тот же мазок (fatMap, хруст, убыль butterLeft — теперь это уровень масла в бутылочке). Пока палец ведёт
 // мазок, бутылочка в руке: наклонена носиком вниз у пальца и льёт струйку. В прежнем облике (?look=old) — брусок.
 function oilBottleOn(){ return typeof crayonOn!=="undefined" && crayonOn && typeof crayonRect==="function" && typeof Path2D!=="undefined"; }
+// #114: тень в облике мелками — штрих (узор crayonShade из crayon.js) вместо серого пятна; old — прежняя заливка
+// (облик выключен, Node). dark — тень на чёрной таве.
+function shadeFill(g, old, dark){ return (typeof crayonShade==="function" && crayonShade(g, dark)) || old; }
 function oilBottleBox(){                                    // где она стоит, пиксели холста: дно — на месте бруска
   const b=butterSpot(), x=prX(b.x,b.y), y=prY(b.x,b.y), w=PAN_R*.13, h=PAN_R*.36;
   return {x:x-w/2, y:y+PAN_R*.035-h, w, h};
@@ -8373,7 +8388,7 @@ function drawOilBottle(g, sx, sy){
   const level=Math.max(0,Math.min(1,(butterLeft-BUTTER_MIN)/(1-BUTTER_MIN)));    // сколько масла видно: 0…1
   const bodyY=h*.30, bodyH=h-bodyY, oilH=bodyH*(.18+.74*level);
   g.save(); g.translate(x,y); g.rotate(rot);
-  if(!held){ g.fillStyle="rgba(10,6,2,.28)"; g.beginPath(); g.ellipse(w*.12,h,w*.62,w*.2,0,0,Math.PI*2); g.fill(); }   // тень на борту
+  if(!held){ g.fillStyle=shadeFill(g,"rgba(10,6,2,.28)"); g.beginPath(); g.ellipse(w*.3,h+w*.04,w*.8,w*.26,0,0,Math.PI*2); g.fill(); }   // тень на борту: штрихом, вниз и вправо
   crayonRect(g,-w/2,bodyY,w,bodyH,"#f3ead2");                                   // мягкий прозрачный пластик
   crayonRect(g,-w/2+w*.1,h-oilH-w*.06,w*.8,oilH,"#e9b63a");                     // масло
   crayonRect(g,-w*.34,h*.17,w*.68,h*.14,"#c8432f");                             // красная крышка

@@ -481,12 +481,22 @@ function eveningDraw(g, sx, sy, layer){
   g.save();
   if(swing){ g.translate(L.x*sx, 0); g.rotate(swing); g.translate(-L.x*sx, 0); }   // качается на шнуре, вокруг точки подвеса
   box(L.x - Math.max(.5, 0.75*u), 0, Math.max(1, 1.5*u), L.y - s, EVE.lamp ? K("cordOn", "#1d150e") : K("cordOff", "#4b4338"));   // негорящая: шнур виден на тёмном небе
-  g.fillStyle = EVE.lamp ? K("lampOn", "#d98b3a") : K("lampOff", "#3a342d");
+  const shadeCol = EVE.lamp ? K("lampOn", "#d98b3a") : K("lampOff", "#3a342d");
+  const bulb = () => ell({ x:L.x, y:L.y + s*0.42 }, s*0.5, s*0.5, EVE.lamp ? K("bulbOn", "#f0c674") : K("bulbOff", "#4b4338"));
+  if(CR && typeof crayonQuad === "function" && typeof Path2D !== "undefined"){
+    // #114: абажур мелком — тот же раструб на том же месте, но с рваным краем, штрихом и контуром; лампочка
+    // выглядывает из-под него (раньше лежала поверх), у шнура — колпачок темнее
+    bulb();
+    crayonQuad(g, [[-0.45, -1], [0.45, -1], [1.15, 0.15], [-1.15, 0.15]].map(([a, b]) => ({ x:(L.x + s*a)*sx, y:(L.y + s*b)*sy })), shadeCol);
+    box(L.x - s*0.22, L.y - s*1.13, s*0.44, s*0.17, EVE.lamp ? "#a8532a" : "#41352f");
+  } else {
+  g.fillStyle = shadeCol;
   g.beginPath();
   g.moveTo((L.x - s*0.45)*sx, (L.y - s)*sy); g.lineTo((L.x + s*0.45)*sx, (L.y - s)*sy);
   g.lineTo((L.x + s*1.15)*sx, (L.y + s*0.15)*sy); g.lineTo((L.x - s*1.15)*sx, (L.y + s*0.15)*sy);
   g.closePath(); g.fill();
-  ell({ x:L.x, y:L.y + s*0.42 }, s*0.5, s*0.5, EVE.lamp ? K("bulbOn", "#f0c674") : K("bulbOff", "#4b4338"));
+  bulb();
+  }
   g.restore();
   { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
   if(typeof nightDraw === "function") nightDraw(g, sx, sy, G);         // ночной кадр: снимки вечера над стойкой
