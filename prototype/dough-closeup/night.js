@@ -146,18 +146,21 @@ function nightSpots(){
 // ─────────────────────────── кадр
 // Пёс: три неподвижные позы в одной рамке, мордой к миске. nx, ny — доли рамки.
 // sil — плоский тёмный силуэт той же позы, на NIGHT_SIL px шире: подложка под пса, нарисованного поверх роти.
+// #114: в облике мелками подложка — тёмно-палевая (NIGHT_EDGE, контур темнее шерсти, а не чёрная наклейка) и лежит
+// под псом всегда, на NIGHT_EDGE_PX шире (sil — число): палевый пёс на стали без контура сливался со столом.
+const NIGHT_EDGE = "#7a5230", NIGHT_EDGE_PX = 1.3;
 function nightDogDraw(g, sx, sy, G, sil){
-  const B = nightDogBox(G), pose = nightDogPose(), grow = sil ? NIGHT_SIL*G.u : 0;
+  const B = nightDogBox(G), pose = nightDogPose(), grow = sil ? (sil === true ? NIGHT_SIL : sil)*G.u : 0;
   const X = nx => (B.x0 + nx*B.w)*sx, Y = ny => (B.y0 + ny*B.h)*sy, RX = n => Math.max(.5, (n*B.w + grow)*sx), RY = n => Math.max(.5, (n*B.h + grow)*sy);
   // сборка 104: в облике мелками — рваный край, штрих и контур (crayon.js), шерсть — палевая уличного пса из макета H
-  const CR = typeof crayonOn !== "undefined" && crayonOn && !sil;
+  const CRon = typeof crayonOn !== "undefined" && crayonOn, CR = CRon && !sil, SIL = CRon ? NIGHT_EDGE : NIGHT_DARK;
   const PAL = CR ? { [NIGHT_FUR]:CRAYON_PROP.fur, [NIGHT_EAR]:CRAYON_PROP.ear, [NIGHT_DARK]:CRAYON_PROP.dark, "#c9a15a":CRAYON_PROP.roti, "#f0e0b0":"#fbf4e2" } : null;
   const col = c => PAL && PAL[c] || c;
   const ell = (nx, ny, rx, ry, fill, rot) => {
     if(CR){ crayonBlob(g, X(nx), Y(ny), RX(rx), RY(ry), col(fill), rot || 0); return; }
-    g.fillStyle = sil ? NIGHT_DARK : fill; g.beginPath(); g.ellipse(X(nx), Y(ny), RX(rx), RY(ry), rot || 0, 0, Math.PI*2); g.fill(); };
+    g.fillStyle = sil ? SIL : fill; g.beginPath(); g.ellipse(X(nx), Y(ny), RX(rx), RY(ry), rot || 0, 0, Math.PI*2); g.fill(); };
   const stroke = (pts, w, color) => {
-    g.strokeStyle = sil ? NIGHT_DARK : col(color); g.lineWidth = Math.max(1, (w*B.w + 2*grow)*sx); g.lineCap = "round"; g.beginPath();
+    g.strokeStyle = sil ? SIL : col(color); g.lineWidth = Math.max(1, (w*B.w + 2*grow)*sx); g.lineCap = "round"; g.beginPath();
     g.moveTo(X(pts[0][0]), Y(pts[0][1]));
     if(pts.length === 3) g.quadraticCurveTo(X(pts[1][0]), Y(pts[1][1]), X(pts[2][0]), Y(pts[2][1]));
     else g.lineTo(X(pts[1][0]), Y(pts[1][1]));
@@ -165,7 +168,9 @@ function nightDogDraw(g, sx, sy, G, sil){
   };
   if(pose === 2){                                          // ест: стоит, голова у куска роти, хвост вверх и две чёрточки взмаха
     for(const lx of [0.22, 0.34, 0.56, 0.66]){ const lc = lx === 0.34 || lx === 0.56 ? NIGHT_EAR : NIGHT_FUR;
-      if(CR) crayonRect(g, X(lx), Y(0.50), RX(0.07), RY(0.48), col(lc)); else { g.fillStyle = lc; g.fillRect(X(lx), Y(0.50), RX(0.07), RY(0.48)); } }
+      if(CR) crayonRect(g, X(lx), Y(0.50), RX(0.07), RY(0.48), col(lc));
+      else if(sil && CRon){ g.fillStyle = SIL; g.fillRect(X(lx) - grow*sx, Y(0.50) - grow*sy, RX(0.07) + grow*sx, RY(0.48) + grow*sy); }
+      else { g.fillStyle = lc; g.fillRect(X(lx), Y(0.50), RX(0.07), RY(0.48)); } }
     ell(0.44, 0.44, 0.30, 0.21, NIGHT_FUR);
     stroke([[0.17, 0.40], [0.07, 0.30], [0.08, 0.06]], 0.05, NIGHT_FUR);
     stroke([[0.00, 0.14], [0.02, 0.02]], 0.02, "#f0e0b0");
@@ -198,7 +203,15 @@ function nightDogDraw(g, sx, sy, G, sil){
   ell(0.96, 0.86, 0.025, 0.04, NIGHT_DARK);
 }
 // evening.js зовёт это в нижнем слое после миски: тесто на столе ложится поверх пса.
-function nightDrawUnder(g, sx, sy, G){ if(!eveDev) nightDogDraw(g, sx, sy, G); }
+function nightDrawUnder(g, sx, sy, G){
+  if(eveDev) return;
+  if(typeof crayonOn !== "undefined" && crayonOn){         // #114: земля под псом (тень штрихом) и контур-подложка
+    const B = nightDogBox(G);
+    if(typeof crayonShadow === "function") crayonShadow(g, (B.x0 + B.w*0.54)*sx, (B.y0 + B.h*0.94)*sy, B.w*0.58*sx, B.h*0.17*sy);
+    nightDogDraw(g, sx, sy, G, NIGHT_EDGE_PX);
+  }
+  nightDogDraw(g, sx, sy, G);
+}
 // Роти в руке закрыл бы пса — пока его несут, пёс рисуется поверх (как гостья): видно, кому несёшь.
 // Шерсть почти одного тона с роти — под пса кладётся тёмный силуэт, иначе читались только ухо, глаз и нос.
 function nightDrawOver(g, sx, sy, G){ if(!eveDev && nightCarried()){ nightDogDraw(g, sx, sy, G, true); nightDogDraw(g, sx, sy, G); } }

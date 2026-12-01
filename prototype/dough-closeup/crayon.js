@@ -89,7 +89,7 @@ function crayonDrawTable(g, sx, sy){
   }
   if(panKnock){ g.save(); g.translate(0, -panKnock*sy); }
   const pcx = prX(panC.x, panC.y)*sx, pcy = prY(panC.x, panC.y)*sy, rx = PAN_R*sx, ry = PAN_R*TILT*sy;
-  crayonEllipse(g, pcx, pcy + ry*0.10, rx*1.14, ry*1.16, "rgba(40,25,20,0.35)", 0.020, 1.1);   // тень на столе
+  crayonEllipse(g, pcx + rx*0.03, pcy + ry*0.11, rx*1.12, ry*1.15, crayonShade(g) || "rgba(40,25,20,0.35)", 0.020, 1.1);   // тень на столе: штрихом, вниз и вправо
   crayonEllipse(g, pcx, pcy, rx*1.07, ry*1.07, "#1f1d22", 0.016, 2.3);                         // борт
   crayonEllipse(g, pcx, pcy, rx*0.98, ry*0.98, "#2f2d33", 0.012, 3.7);                         // плита
   // штрихи мелка по плите: ход руки по кругу, светлее к краю
@@ -130,6 +130,55 @@ function crayonDrawSky(g, sx, sy, G){
 // Пока лампа не горит, кадр под небом приглушён (вечерняя механика «тронь лампу»). Днём слабее, ночью сильнее.
 function crayonDim(){ return crayonOn ? { morning:0.14, day:0.10, evening:0.32, night:0.50, deep:0.55 }[crayonPhase] : 0.55; }
 function crayonCounter(){ return crayonOn ? CRAYON_PH[crayonPhase].counter : null; }
+
+// ─────────────── Тени штрихом (#114): в облике мелками тень — не серое пятно, а косой штрих тёплого тёмного цвета
+// этого часа (STYLE.md: «тень — штрихом, не градиентом»). crayonShade(g) отдаёт узор для g.fillStyle: плитка со
+// штрихами «\» (как штрих внутри предметов), нажим неровный, с пропусками; под штрихом — слабая заливка тем же
+// цветом, чтобы пятно тени читалось целиком. dark — тень на чёрной таве: там цвет часа не виден, штрих почти чёрный.
+// Узор привязан к холсту (или к слою блюда), поэтому не «кипит». Облик выключен — null: вызывающий рисует как раньше.
+const CRAYON_SHADE = { morning:"#6b4a3c", day:"#6b4d3a", evening:"#5a2f3c", night:"#241c40", deep:"#17152c", pan:"#0d0809" };
+const crayonShadeTiles = {}, crayonShadePats = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+function crayonShadeTile(col){
+  const T = 128, c = document.createElement("canvas"); c.width = c.height = T;
+  const q = c.getContext("2d"); let s = 11;
+  const rnd = () => (s = (s*16807) % 2147483647) / 2147483647;
+  q.globalAlpha = 0.16; q.fillStyle = col; q.fillRect(0, 0, T, T);
+  q.strokeStyle = col; q.lineCap = "round"; q.lineJoin = "round";
+  for(let i=0;i<8;i++){
+    const c0 = i*16 + 4, w = 3.4 + rnd()*2.0, a = 0.46 + rnd()*0.28, ph = rnd()*6.283, cut = [];
+    for(let t = 0; t <= T; t += 8) cut.push(rnd() < 0.10);
+    for(const off of [-T, 0, T]){                          // тот же штрих со сдвигом на плитку: на стыках плиток узор сходится
+      q.globalAlpha = a; q.lineWidth = w; q.beginPath();
+      let pen = false;
+      for(let t = 0, k = 0; t <= T; t += 8, k++){
+        const x = c0 + off + t + Math.sin(t/T*12.566 + ph)*1.6;
+        if(cut[k]){ pen = false; continue; }
+        if(pen) q.lineTo(x, t); else { q.moveTo(x, t); pen = true; }
+      }
+      q.stroke();
+    }
+  }
+  return c;
+}
+function crayonShadeCol(dark){ return CRAYON_SHADE[dark ? "pan" : crayonPhase] || CRAYON_SHADE.evening; }
+function crayonShade(g, dark){
+  if(!crayonOn || !crayonShadePats || !g || typeof g.createPattern !== "function" || typeof DOMMatrix === "undefined") return null;
+  const key = dark ? "pan" : crayonPhase, W = typeof cv !== "undefined" && cv ? cv.width : 0;
+  let M = crayonShadePats.get(g);
+  if(!M || M.w !== W){ M = { w:W }; crayonShadePats.set(g, M); }
+  if(M[key] === undefined){
+    const tile = crayonShadeTiles[key] || (crayonShadeTiles[key] = crayonShadeTile(crayonShadeCol(dark)));
+    const pat = g.createPattern(tile, "repeat");
+    if(pat && pat.setTransform){ const k = Math.max(1, W/520)*0.5; pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); }
+    M[key] = pat || null;
+  }
+  return M[key];
+}
+// Тень-штрих овалом с рваным краем: под банкой, бутылочкой, псом. false — облик выключен, рисуй прежнюю.
+function crayonShadow(g, cx, cy, rx, ry, dark){
+  const p = crayonShade(g, dark); if(!p) return false;
+  crayonEllipse(g, cx, cy, rx, ry, p, 0.03, (rx*0.71 + ry*1.37) % 6.283); return true;
+}
 
 // Поверх всего кадра: зубец бумаги и лёгкий тон часа (вечер теплее, ночь синее).
 function crayonOver(c){

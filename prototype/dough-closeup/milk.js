@@ -119,6 +119,21 @@ function _tin(g, u, bw, bh) {
   g.fillStyle = "rgba(250, 240, 210, 0.95)";                          // сгущёнка у переднего отверстия
   g.beginPath(); g.ellipse(bw * 0.5, -bh + ey * 0.3, bw * 0.1, ey * 0.22, 0, 0, Math.PI * 2); g.fill();
 }
+// В облике мелками (#114) банка — как в макете H: кремовый бок с синей полосой и кружком, крышка-жесть с рваным краем,
+// штрих и контур мелка (crayonRect/crayonBlob), одна пробитая дырка у края вместо двух треугольников («глаза»).
+// Место, размер и касание — прежние (те же bw, bh).
+function _crayon() { return typeof crayonOn !== "undefined" && crayonOn && typeof crayonRect === "function" && typeof Path2D !== "undefined"; }
+function _tinCrayon(g, u, bw, bh) {
+  const ey = bw * 0.38;
+  crayonBlob(g, 0, 0, bw, ey, "#c7c9c4");                             // донце: жестяной ободок
+  crayonRect(g, -bw, -bh, bw * 2, bh, "#f3ecd9");                     // бок
+  crayonRect(g, -bw, -bh * 0.74, bw * 2, bh * 0.44, "#2f6fb0");       // синяя полоса этикетки
+  crayonBlob(g, 0, -bh * 0.52, bw * 0.40, bh * 0.13, "#f3ecd9");      // кружок на полосе
+  crayonBlob(g, 0, -bh, bw, ey, "#c7c9c4");                           // крышка
+  crayonBlob(g, bw * 0.5, -bh + ey * 0.12, bw * 0.17, ey * 0.24, "#3a2a24");   // пробитая дырка у переднего края
+  g.fillStyle = "#fbf4e2";                                            // сгущёнка у дырки
+  g.beginPath(); g.ellipse(bw * 0.56, -bh + ey * 0.42, bw * 0.11, ey * 0.2, 0, 0, Math.PI * 2); g.fill();
+}
 let _shown = null;            // что нарисовано в последнем кадре: "tin" — банка стоит, "pour" — наклонена (для проверок)
 function milkDraw(g) {
   _shown = null;
@@ -126,20 +141,23 @@ function milkDraw(g) {
   if (typeof notebookOpen === "function" && notebookOpen()) return;
   const u = (typeof PAN_R === "number" ? PAN_R : 80) / 80;
   const bw = 9 * u, bh = 22 * u;
+  const CR = _crayon(), tin = CR ? _tinCrayon : _tin;
   g.save();
-  g.fillStyle = "rgba(40, 26, 12, 0.25)";                          // тень на столе
-  g.beginPath(); g.ellipse(s.x, s.y, bw * 1.3, bw * 0.45, 0, 0, Math.PI * 2); g.fill();
+  if (!(CR && typeof crayonShadow === "function" && crayonShadow(g, s.x + bw * 0.4, s.y + bw * 0.1, bw * 1.5, bw * 0.5))) {   // тень на столе: в облике мелками — штрихом, вниз и вправо
+    g.fillStyle = "rgba(40, 26, 12, 0.25)";
+    g.beginPath(); g.ellipse(s.x, s.y, bw * 1.3, bw * 0.45, 0, 0, Math.PI * 2); g.fill();
+  }
   if (_armed) {
     // наклонена к лотку (лоток слева от банки, если банка справа), пробитым краем вниз
     const toLeft = dishPose().x < milkSpot().x;
     g.translate(s.x, s.y - bh * 1.15); g.rotate((toLeft ? -1 : 1) * 2.1); g.translate(0, bh * 0.5);
-    _tin(g, u, bw, bh);
-    g.fillStyle = "rgba(250, 240, 210, 0.95)";                      // капля на краю
+    tin(g, u, bw, bh);
+    g.fillStyle = CR ? "#fbf4e2" : "rgba(250, 240, 210, 0.95)";     // капля на краю
     g.beginPath(); g.ellipse(bw * 0.5, -bh - bw * 0.18, bw * 0.13, bw * 0.2, 0, 0, Math.PI * 2); g.fill();
     _shown = "pour";
   } else {
     g.translate(s.x, s.y);
-    _tin(g, u, bw, bh);
+    tin(g, u, bw, bh);
     _shown = "tin";
   }
   g.restore();

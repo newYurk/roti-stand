@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-01 · тетрадь и ночные снимки — открытками на крафте; правки разбора кода · 111";
+const BUILD = "2026-12-01 · подсказки без слов, тени штрихом, фигура в кусках · 112";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -3438,6 +3438,8 @@ function* dishFacesSteps(g,faces,screen,H,zk,shadow=true,shift=null,noShadow=nul
     // На столе тень гуще и длиннее: куски читаются отдельными брусками (владелица 17.09: «плоско»).
     const onTable=dish && dish.mode!=="fold";
     g.fillStyle=onTable ? "rgba(12,7,3,.5)" : "rgba(18,10,4,.34)";
+    // #114: в облике мелками — штрих; только на холсте кадра и его слоях (снимок тетради рисуется как раньше)
+    if(seamOn && shadow && g.canvas && g.canvas.width===cv.width) g.fillStyle=shadeFill(g,g.fillStyle,!onTable);
     const holesOut=shadow && dishHolesOpen(faces);
     if(holesOut){ g.save(); clipOutDishHoles(g,screen); }
     for(let i=0;i<faces.length && shadow;i++){
@@ -3731,7 +3733,7 @@ function drawDishFlight(g,sx,sy,pose){
   };
   // Тень остаётся на стали и слегка сжимается, пока лист в воздухе.
   const c=place(pivot,0), r=(F.radius||.8)*.85*pose.scale*(1-.25*rise);
-  g.fillStyle="rgba(6,3,1,.32)"; g.beginPath();
+  g.fillStyle=shadeFill(g,"rgba(6,3,1,.32)",true); g.beginPath();
   g.ellipse(c.x,c.y,r*sx,r*TILT*sy,0,0,Math.PI*2); g.fill();
   // Объём летит вместе с листом: без высот верх конверта в первом кадре падал на ~20 px
   // и прыгал обратно при посадке. На ребре (середина маха) толщина сходит к нулю.
@@ -4163,6 +4165,16 @@ function renderDishTable(faces,screen,H,zk,W,Hc,s,opts={}){
   const rb=Math.max(1,Math.round(1.5*s)), NOu=OWu*OHu;
   boxSum(sh,sh,A.s1,OWu,OHu,rb);
   const norm=1/((2*rb+1)*(2*rb+1));
+  // #114: в облике мелками тень роти на доске — косой штрих тёплого тёмного цвета часа с чётким краем, а не размытое
+  // серо-бурое пятно: полосы «\» шагом hp, между ними слабая заливка (как в узоре crayonShade)
+  const hat=typeof crayonOn!=="undefined" && crayonOn && typeof crayonShadeCol==="function" ? /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(crayonShadeCol()) : null;
+  if(hat){
+    const hr=parseInt(hat[1],16), hg=parseInt(hat[2],16), hb=parseInt(hat[3],16), hp=Math.max(5,Math.round(6*s)), hw=Math.max(2,Math.round(2.4*s));
+    for(let q=0;q<NOu;q++) if(sh[q]>0){
+      const x=q%OWu, y=(q-x)/OWu, on=((x-y)%hp+hp)%hp<hw;
+      out[q*4]=hr; out[q*4+1]=hg; out[q*4+2]=hb; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*4)*(on ? .58 : .24)*255);
+    }
+  } else
   for(let q=0;q<NOu;q++) if(sh[q]>0){ out[q*4]=12; out[q*4+1]=7; out[q*4+2]=3; out[q*4+3]=Math.round(Math.min(1,sh[q]*norm*1.6)*.5*255); }
   const t2=performance.now();
   const cp=Math.max(.7,1.1*s), seam=Math.max(1,Math.round(1.2*s)), stat={fill:0,wallFill:0,rim:0,cutWall:0,crustDown:0,crustUp:0,low:0};
@@ -4690,6 +4702,8 @@ function drawDish(g,sx,sy){
       g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x,b.y); g.stroke(); g.restore();
     }
   } else if(cutFade && dish.mode!=="cut") cutFade=null;
+  // Сборка 103 (#105): фигура в разведённых кусках — всё в shape.js; здесь только вызов.
+  if(typeof shapeFrame==="function" && dish.mode==="cut" && !moving && !slide && faces===dish.faces) shapeFrame(g,screen,faces,sx,sy);
 }
 
 // ─────────────────────────── построение листа
@@ -7973,29 +7987,29 @@ function pointInPoly(P, x, y){
   }
   return inside;
 }
-function pathSheetOutline(g, sx, ox, sy, oy, extraY){
-  const c = centerOfSheet();
+function pathSheetOutline(g, sx, ox, sy, oy, extraY, into, AX, AY){   // into — Path2D вместо пути холста; AX, AY — точки листа в руке (иначе dX, dY)
+  const c = centerOfSheet(), T = into || g; AX = AX || dX; AY = AY || dY;
   const bins = 28;
   const xs = new Float32Array(bins), ys = new Float32Array(bins), cn = new Uint8Array(bins);
   for(const i of edgeNodes){
     if(conDeg && conDeg[i]<=0) continue;
     let b = Math.floor((Math.atan2(py[i]-c.y, px[i]-c.x)+Math.PI)/(2*Math.PI)*bins);
     if(b<0) b=0; else if(b>=bins) b=bins-1;
-    xs[b]+=prX(dX[i],dY[i])*sx+ox;          // та же сглаженная кромка, что у ячеек (draw зовёт rimDraw раньше)
-    ys[b]+=prY(dX[i],dY[i])*sy+oy+(extraY||0);
+    xs[b]+=prX(AX[i],AY[i])*sx+ox;          // та же сглаженная кромка, что у ячеек (draw зовёт rimDraw раньше)
+    ys[b]+=prY(AX[i],AY[i])*sy+oy+(extraY||0);
     cn[b]++;
   }
   const P=[];
   for(let b=0;b<bins;b++) if(cn[b]) P.push({x:xs[b]/cn[b], y:ys[b]/cn[b]});
   if(P.length<8) return false;
-  g.beginPath();
+  if(!into) g.beginPath();
   const last=P[P.length-1];
-  g.moveTo((P[0].x+last.x)*0.5, (P[0].y+last.y)*0.5);
+  T.moveTo((P[0].x+last.x)*0.5, (P[0].y+last.y)*0.5);
   for(let i=0;i<P.length;i++){
     const n=P[(i+1)%P.length];
-    g.quadraticCurveTo(P[i].x, P[i].y, (P[i].x+n.x)*0.5, (P[i].y+n.y)*0.5);
+    T.quadraticCurveTo(P[i].x, P[i].y, (P[i].x+n.x)*0.5, (P[i].y+n.y)*0.5);
   }
-  g.closePath();
+  T.closePath();
   return true;
 }
 
@@ -8058,10 +8072,10 @@ function draw(){
     }
     if(xf){
       const gx = xf.cx + xf.ox, gy = xf.cy + xf.oy, gr = sheetRadius()*1.03;
-      g.fillStyle = "rgba(6,3,1,0.42)";
+      sheetShade(g, "rgba(6,3,1,0.42)", false, B => pathSheetOutline(g, sx, ox, sy, oy, 0, B, X, Y), () => {
       g.beginPath();
       g.ellipse(prX(gx,gy)*sx+ox, prY(gx,gy)*sy+oy, gr*sx, gr*TILT*sy, 0, 0, Math.PI*2);
-      g.fill();
+      g.fill(); });
     }
     const onPan = phase === "PAN";
     const Hmap = (stepNo===1 && flatH) ? flatH : thick;
@@ -8076,12 +8090,12 @@ function draw(){
       const c0 = bodyC, r0 = Math.max(R0, sheetRadius());
       const x = prX(c0.x,c0.y)*sx+ox, y = prY(c0.x,c0.y)*sy+oy;
       const rx = r0*sx, ry = r0*TILT*sy;
-      g.fillStyle = "rgba(10,6,2,0.22)";
+      sheetShade(g, "rgba(10,6,2,0.22)", false, B => useHull ? pathSheetOutline(g, sx, ox, sy, oy, 0, B) : (B.ellipse(x, y, rx, ry, 0, 0, Math.PI*2), true), () => {
       if(useHull && pathSheetOutline(g, sx, ox, sy, oy, r0*TILT*sy*0.07)){
         g.fill();
       } else {
         g.beginPath(); g.ellipse(x, y+ry*0.07, rx*1.06, ry*1.08, 0, 0, Math.PI*2); g.fill();
-      }
+      } });
       g.save();
       if(!(useHull && pathSheetOutline(g, sx, ox, sy, oy, 0))){
         g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
@@ -8113,11 +8127,11 @@ function draw(){
       });
     } else if(!onPan && !xf){
       const c0 = bodyC, r0 = sheetRadius();
-      g.fillStyle = "rgba(10,6,2,0.20)";
+      sheetShade(g, "rgba(10,6,2,0.20)", false, B => pathSheetOutline(g, sx, ox, sy, oy, 0, B), () => {
       g.beginPath();
       g.ellipse(prX(c0.x,c0.y)*sx+ox, prY(c0.x,c0.y)*sy+oy + r0*TILT*sy*0.05,
                 r0*1.03*sx, r0*1.04*TILT*sy, 0, 0, Math.PI*2);
-      g.fill();
+      g.fill(); });
     }
     // Сборка 94: целый лист на столе — одним размытым слоем (drawSheetSoft), без граней ячеек и без
     // «заплат» у дыр; дыры поверх него — тёмные ячейки и рваная кромка (drawHoleRims).
@@ -8359,6 +8373,20 @@ function drawFatStreak(g,sx,sy){
 // касание и тот же мазок (fatMap, хруст, убыль butterLeft — теперь это уровень масла в бутылочке). Пока палец ведёт
 // мазок, бутылочка в руке: наклонена носиком вниз у пальца и льёт струйку. В прежнем облике (?look=old) — брусок.
 function oilBottleOn(){ return typeof crayonOn!=="undefined" && crayonOn && typeof crayonRect==="function" && typeof Path2D!=="undefined"; }
+// #114: тень в облике мелками — штрих (узор crayonShade из crayon.js) вместо серого пятна; old — прежняя заливка
+// (облик выключен, Node). dark — тень на чёрной таве.
+function shadeFill(g, old, dark){ return (typeof crayonShade==="function" && crayonShade(g, dark)) || old; }
+// Тень под листом теста. Лист полупрозрачный: штрих под ним читался бы полосками на самом тесте, поэтому под листом
+// тень остаётся ровной, как была (old), а штрих ложится только там, где тень выглядывает из-под кромки.
+// draw() строит путь тени и заливает его текущим fillStyle; body(P) кладёт контур листа в Path2D (false — контура нет).
+function sheetShade(g, old, dark, body, draw){
+  const pat=typeof crayonShade==="function" && typeof Path2D!=="undefined" ? crayonShade(g, dark) : null;
+  const B=pat ? new Path2D() : null;
+  if(!B || !body(B)){ g.fillStyle=old; draw(); return; }
+  g.save(); g.clip(B); g.fillStyle=old; draw(); g.restore();
+  const out=new Path2D(); out.rect(-1e5,-1e5,2e5,2e5); out.addPath(B);
+  g.save(); g.clip(out,"evenodd"); g.fillStyle=pat; draw(); g.restore();
+}
 function oilBottleBox(){                                    // где она стоит, пиксели холста: дно — на месте бруска
   const b=butterSpot(), x=prX(b.x,b.y), y=prY(b.x,b.y), w=PAN_R*.13, h=PAN_R*.36;
   return {x:x-w/2, y:y+PAN_R*.035-h, w, h};
@@ -8375,7 +8403,7 @@ function drawOilBottle(g, sx, sy){
   const level=Math.max(0,Math.min(1,(butterLeft-BUTTER_MIN)/(1-BUTTER_MIN)));    // сколько масла видно: 0…1
   const bodyY=h*.30, bodyH=h-bodyY, oilH=bodyH*(.18+.74*level);
   g.save(); g.translate(x,y); g.rotate(rot);
-  if(!held){ g.fillStyle="rgba(10,6,2,.28)"; g.beginPath(); g.ellipse(w*.12,h,w*.62,w*.2,0,0,Math.PI*2); g.fill(); }   // тень на борту
+  if(!held){ g.fillStyle=shadeFill(g,"rgba(10,6,2,.28)"); g.beginPath(); g.ellipse(w*.3,h+w*.04,w*.8,w*.26,0,0,Math.PI*2); g.fill(); }   // тень на борту: штрихом, вниз и вправо
   crayonRect(g,-w/2,bodyY,w,bodyH,"#f3ead2");                                   // мягкий прозрачный пластик
   crayonRect(g,-w/2+w*.1,h-oilH-w*.06,w*.8,oilH,"#e9b63a");                     // масло
   crayonRect(g,-w*.34,h*.17,w*.68,h*.14,"#c8432f");                             // красная крышка
@@ -8610,7 +8638,7 @@ function loopBody(now){
     `${dish ? dishStatus() : phase==="PAN" ? "тава · сушка "+md.toFixed(2)+" · цвет "+mc.toFixed(2) : "стол"}  мах: ${lastDecision}` +
     `${tossTry ? "  перенесено "+tossOk+" из "+tossTry : ""}  ` +
     `лист ${fillNow>0 || (phase==="TABLE" && stepNo>=2 && !dish) ? pct+"%" : "—"}${ready}${ragged}  жестов ${gestures.length}  ` +
-    `[касаний ${rawTouch||"нет"} · указателей ${rawPointer||"нет"} · до теста ↓${dbgDown} ↔${dbgMove} · ${dbgKind} · сбоев ${loopErrs}${dish?` · пальцев на поле ${dishTouches.size} · поворот: ${dishTwist ? dishTwist.input+" "+Math.round(dishTwist.angle*180/Math.PI)+"°" : twistDbg.last}${twistDbg.gestures?" · жестов Safari "+twistDbg.gestures:""}${twistDbg.cancels?" · отмен касаний "+twistDbg.cancels:""}`:""}]  ` +
+    `[касаний ${rawTouch||"нет"} · указателей ${rawPointer||"нет"} · до теста ↓${dbgDown} ↔${dbgMove} · ${dbgKind} · сбоев ${loopErrs}${dish?` · пальцев на поле ${dishTouches.size} · поворот: ${dishTwist ? dishTwist.input+" "+Math.round(dishTwist.angle*180/Math.PI)+"°" : twistDbg.last}${twistDbg.gestures?" · жестов Safari "+twistDbg.gestures:""}${twistDbg.cancels?" · отмен касаний "+twistDbg.cancels:""}${typeof shapeDbgText==="function"?shapeDbgText():""}`:""}]  ` +
     `${tornAt?"рваный":pressed?"нажато":"—"}  ` +
     `${tuneChanged()?`⚙ ощущение своё (${TUNE.com}/${TUNE.creep}/${TUNE.brk}, исходное ${TUNE_DEFAULT.com}/${TUNE_DEFAULT.creep}/${TUNE_DEFAULT.brk})  `:""}` +
     `${mixedTune?"смешанный лист · для замера «заново»  ":""}` +
