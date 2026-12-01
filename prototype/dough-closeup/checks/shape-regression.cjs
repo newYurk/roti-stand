@@ -155,6 +155,23 @@ test('(b) a deliberately shaped cut set (four cuts along a long diamond) gets th
   assert.match(h.nodes.get('stats').textContent, /фигура: leaf/);   // отладочная строка прибора
 });
 
+// Приёмка 01.12 (вторая): поворот, запомненный на отпускании пальцев, не забирает строку у героя.
+test('(f) twist committed on release (rotateDish → «Повёрнуто на N°»): the hero\'s line stays for its time, the outline too', () => {
+  const cuts = [ext([.5, .02], [.79, .5]), ext([.79, .5], [.5, .98]), ext([.5, .98], [.21, .5]), ext([.21, .5], [.5, .02])];
+  const { h } = cutDishWith(cuts);
+  // как на телефоне: два пальца ведут поворот (предпросмотр dishTwist) и разводят; держат; отпускают — поворот запоминается
+  h.tick(120, 1 / 60, true);                                                       // роти съехал на лоток
+  assert.equal(h.run('beginTwist("touch",{raw:0})'), true); h.run('dishTwist.angle=12*Math.PI/180;');
+  const r = spreadAndHold(h, 70); assert.equal(r.fig, 'leaf', r.dbg); assert.ok(h.run('performance.now()-shapeSt.fig.t0') > 500, 'past the fade-in');
+  h.run('dishPinch=null;'); assert.equal(h.run('endTwist(true)'), true);
+  assert.match(h.run('dish.message'), /Повёрнуто/, 'rotateDish writes its own line');
+  h.tick(3, 1 / 60, true);
+  assert.match(h.run('dish.message'), /лист/); assert.match(h.nodes.get('live').textContent, /лист/);
+  assert.equal(h.run('shapeSt.fig&&shapeSt.fig.id'), 'leaf'); assert.equal(h.run('shapeSt.fig.out'), null);
+  h.tick(200, 1 / 60, true);
+  assert.doesNotMatch(h.run('dish.message'), /лист/, 'after its time the line gives way'); assert.equal(h.run('loopErrs'), 0);
+});
+
 // ── (c) редкость ────────────────────────────────────────────────────────────────────────────────
 test('(c) one figure per roti: holding, wiggling and re-holding gives one line, not two', () => {
   const h = stencilDish('fish'); h.run('dishPinch={gesture:true};dishSpread=6;');

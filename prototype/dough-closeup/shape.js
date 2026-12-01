@@ -220,8 +220,8 @@ function shapeCheck(faces, screen, now, sx, sy, sig) {
   if (SHAPE_FORCE) { if (shapeSt.shown) return null; a = r.sc.find(x => x.id === SHAPE_FORCE); }
   else if (!r.hit || shapeSt.shown || shapeSt.seen.has(a.id)) return null;
   shapeSt.shown = true; shapeSt.seen.add(a.id);
-  shapeSt.fig = { id: a.id, snap: a.snap, map: sil.map, t0: now, sx, sy, sig, out: null };
   const line = shapeLibrary().find(s => s.id === a.id).line;
+  shapeSt.fig = { id: a.id, snap: a.snap, map: sil.map, t0: now, sx, sy, sig, out: null, line, faces };
   dishNote(line); dish.noteUntil = now + SHAPE_NOTE_MS;
   return a.id;
 }
@@ -241,6 +241,13 @@ function shapeFrame(g, screen, faces, sx, sy) {
       // ушли, пока контур только проявлялся, — его никто не видел: попытка на это роти не потрачена
       if (now - F.t0 < SHAPE_FADE_IN) { S.shown = false; S.seen.delete(F.id); if (dish.noteUntil) dish.noteUntil = now; }
     }
+    // Приёмка 01.12 (вторая): поворот запоминается на отпускании пальцев (rotateDish, порог 1°, то есть почти всегда)
+    // и пишет в строку «Повёрнуто на N°» — реплика героя пропадала в ту же секунду, как игрок отпускал куски.
+    // Поворот узнаём по новому набору граней того же числа (рез меняет число граней, и тогда контур гаснет сам).
+    if (F.out === null && faces !== F.faces && faces.length === F.faces.length && dish.message !== F.line && now < F.t0 + SHAPE_NOTE_MS) {
+      dishNote(F.line); dish.noteUntil = F.t0 + SHAPE_NOTE_MS;
+    }
+    F.faces = faces;
     shapeDraw(g, sx, sy, now);
   }
   if (dishSpread < SHAPE_SPREAD_MIN) { S.sig = null; S.checked = false; return; }
