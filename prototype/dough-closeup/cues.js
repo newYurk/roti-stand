@@ -246,5 +246,8 @@ if(typeof window !== "undefined" && window.addEventListener){
   for(const k of ["touchstart", "touchmove", "touchend", "touchcancel"]) window.addEventListener(k, seen, { capture:true, passive:true });
   window.addEventListener("pointerdown", e => { cueAt = performance.now(); if(e.pointerType !== "touch") cueMouse = true; }, true);
   for(const k of ["pointerup", "pointercancel"]) window.addEventListener(k, e => { cueAt = performance.now(); cueMouse = false; }, true);
+  // кнопку мыши отпустили за окном (pointerup туда не пришёл) или окно ушло в фон — иначе подсказки молчали бы до следующего клика
+  window.addEventListener("pointermove", e => { if(cueMouse && e.pointerType !== "touch" && !e.buttons) cueMouse = false; }, { capture:true, passive:true });
+  window.addEventListener("blur", () => { cueMouse = false; cueFingers = 0; });
   window.addEventListener("wheel", () => { cueAt = performance.now(); }, { capture:true, passive:true });   // колесо крутит роти на доске
 }
