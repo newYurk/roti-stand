@@ -245,11 +245,13 @@ function eveningDown(id, cx, cy, t){
   if(!eveWake) eveWakeSync();                              // вернулась после долгого простоя — экран снова держится
   const sheet = eveEl("radioSheet");
   if(sheet && !sheet.hidden) return true;
+  if(typeof postcardOpen === "function" && postcardOpen()) return true;             // карточка роти открыта (postcard.js): тележка молчит
   if(typeof notebookDown === "function" && notebookDown(id, cx, cy)) return true;   // тетрадь: открыта — забирает всё; закрыта — своё место рядом с радио
   const G = eveGeo(), p = evePt(cx, cy);
   if(Math.hypot(p.x - G.radio.x, p.y - G.radio.y) <= G.radio.hit){ eveRadio(true); return true; }
   if(typeof shelfDown === "function" && shelfDown(id, cx, cy)) return true;         // банка на полке (shelf.js)
   if(EVE.over){
+    if(typeof postcardDown === "function" && postcardDown(id, cx, cy)) return true; // ночной кадр: тап по снимку — карточка роти (postcard.js)
     if(eveInEllipse(p, G.lump, G.lump.r*1.5, G.lump.r*1.5)) eveNewEvening("lump");
     return true;
   }
@@ -279,6 +281,7 @@ function eveningMove(id, cx, cy, t){
 }
 function eveningUp(id, cx, cy, t, cancel){
   if(typeof notebookUp === "function" && notebookUp(id, cx, cy, cancel)) return true;
+  if(typeof postcardUp === "function" && postcardUp(id, cx, cy, cancel)) return true;
   if(typeof shelfUp === "function" && shelfUp(id, cx, cy, cancel)) return true;
   if(!eveDrag || eveDrag.id !== id) return false;
   if(Number.isFinite(cx) && Number.isFinite(cy)){ const p = evePt(cx, cy); eveDrag.x = p.x + eveDrag.dx; eveDrag.y = p.y + eveDrag.dy; }

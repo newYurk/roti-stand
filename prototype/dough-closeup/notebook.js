@@ -7,6 +7,7 @@
    Рамка вечера (evening.js) зовёт отсюда под typeof: notebookDown / notebookMove / notebookUp,
    notebookUpdate, notebookDrawItem, notebookDraw, notebookSnap, notebookNewEvening, notebookOpen,
    notebookState, notebookExport. Без этого файла вечер идёт как в шаге 2.
+   Сборка 105: тап по снимку в открытой тетради открывает карточку этого роти (postcard.js, под typeof).
    Пока тетрадь открыта, жарка стоит, как под крышкой (тот же fryHold стенда), гостья ждёт (guest.js).
    Правило владелицы 17.11: плоские фигуры в палитре стенда, без свечения и частиц; из движения —
    только выезд листа. Сама тетрадь открывается один раз за вечер, после первого ответа Сом, на 1,2 с. */
@@ -18,6 +19,7 @@ const NB_SHOT_Q = [0.72, 0.58, 0.44, 0.30];            // качество JPEG 
 const NB_SLIDE_S = 0.18, NB_PEEK_S = 1.2, NB_SWIPE = 40;   // выезд листа, показ «сама», свайп (CSS px)
 const NB_QUIET_S = 2.5;                                // показ «сама» — не раньше, чем через столько после подачи или загрузки
 const NB_PAPER = "#e8dcc0", NB_INK = "#3a2c1e", NB_COVER = "#b5563f", NB_BRASS = "#d9a441";
+const NB_PHASES = ["morning", "day", "evening", "night", "deep"];   // фазы дня из crayon.js: в какой подан роти (поле ph снимка)
 
 function nbFresh(){ return { v:NB_V, cur:false, peeked:false, evenings:[] }; }
 let NB = nbFresh();
@@ -34,7 +36,7 @@ function notebookState(){ return { ...NB, events:nbEvents }; }
 // В выгрузку журнала картинки не кладутся: только кто съел и сколько весит снимок.
 function notebookExport(){
   return { state:{ cur:NB.cur, peeked:NB.peeked, open:nbMode, page:nbPage,
-    evenings:NB.evenings.map(e => ({ ts:e.ts, n:e.n, snaps:e.snaps.map(s => ({ to:s.to, crisp:s.crisp, step:s.step, kb:nbKb(s.img), ts:s.ts })) })) }, events:nbEvents };
+    evenings:NB.evenings.map(e => ({ ts:e.ts, n:e.n, snaps:e.snaps.map(s => ({ to:s.to, crisp:s.crisp, step:s.step, kb:nbKb(s.img), ts:s.ts, ...(s.ph ? { ph:s.ph } : {}) })) })) }, events:nbEvents };
 }
 function nbBytes(url){ return typeof url === "string" ? Math.floor((url.length - url.indexOf(",") - 1)*3/4) : 0; }
 function nbKb(url){ return +(nbBytes(url)/1024).toFixed(1); }
@@ -43,7 +45,8 @@ function nbLoad(){
   if(!s || s.v !== NB_V || !Array.isArray(s.evenings)) return;
   const snap = x => x && (x.to === "som" || x.to === "counter" || x.to === "dog")
     ? { to:x.to, img:typeof x.img === "string" && x.img.startsWith("data:image/") ? x.img : null, crisp:+x.crisp || 0, step:Math.round(+x.step) || 0, ts:x.ts,
-      ...(x.answer === "nod" || x.answer === "crunch" ? { answer:x.answer } : {}) } : null;
+      ...(x.answer === "nod" || x.answer === "crunch" ? { answer:x.answer } : {}),
+      ...(typeof x.ph === "string" && NB_PHASES.includes(x.ph) ? { ph:x.ph } : {}) } : null;
   // n — номер вечера (shelf.js, шаг 5): по нему ночной кадр находит «вчера». Пока идёт вечер, страниц на одну
   // больше: семь оконченных и сегодняшняя.
   const evenings = s.evenings.map(e => ({ ts:e && e.ts, ...(e && +e.n > 0 ? { n:Math.round(+e.n) } : {}), snaps:(e && Array.isArray(e.snaps) ? e.snaps : []).map(snap).filter(Boolean).slice(0, NB_PER_EVENING) }))
@@ -119,6 +122,12 @@ function notebookSnap(to){
   if(to === "som" && typeof GST !== "undefined" && GST.answers.length){ const a = GST.answers[GST.answers.length - 1]; step = Math.max(step, a.step || 0); answer = a.answer; }
   to = to === "som" || to === "dog" ? to : "counter";       // «dog» — шаг 4 (night.js): роти ушёл псу
   const snap = { to, img, crisp:+(+dishCrisp || 0).toFixed(1), step, ts:new Date().toISOString() };
+  // сборка 105: фаза дня, в которой роти подан, — её место рисует карточка роти (postcard.js). В облике мелками это
+  // место на экране (оно меняется только между роти), в прежнем облике — фаза по часу телефона.
+  if(typeof crayonPhaseOf === "function"){
+    const ph = typeof crayonOn !== "undefined" && crayonOn ? crayonPhase : crayonPhaseOf(crayonHour());
+    if(NB_PHASES.includes(ph)) snap.ph = ph;
+  }
   if(to === "som" && (answer === "nod" || answer === "crunch")) snap.answer = answer;   // лицо ответа (сборка 80)
   ev.snaps.push(snap);
   while(ev.snaps.length > NB_PER_EVENING) ev.snaps.shift();
@@ -240,6 +249,13 @@ function notebookMove(id, cx, cy){
   const p = evePt(cx, cy); nbDrag.x = p.x; nbDrag.y = p.y;
   return true;
 }
+// Снимок под тапом: и нажатие, и отпускание — внутри одной ячейки открытой страницы.
+function nbSnapAt(d){
+  const N = nbGeo(eveGeo()), pages = nbPages(), pg = pages[Math.min(nbPage, pages.length - 1)];
+  const inside = (C, x, y) => x >= C.x && x <= C.x + C.s && y >= C.y && y <= C.y + C.s;
+  for(let i = 0; i < pg.snaps.length && i < N.cells.length; i++) if(inside(N.cells[i], d.x0, d.y0) && inside(N.cells[i], d.x, d.y)) return pg.snaps[i];
+  return null;
+}
 function notebookUp(id, cx, cy, cancel){
   nbTouches.delete(id);
   if(!nbDrag || nbDrag.id !== id) return false;
@@ -249,6 +265,9 @@ function notebookUp(id, cx, cy, cancel){
   const dx = d.x - d.x0, dy = d.y - d.y0, u = eveGeo().u;
   if(Math.abs(dx) >= NB_SWIPE*u && Math.abs(dx) > Math.abs(dy)){ nbTurn(dx < 0 ? 1 : -1); return true; }   // свайп влево — к следующему вечеру
   if(d.arrow && nbTurn(d.arrow)) return true;
+  // сборка 105: тап по снимку — карточка этого роти (postcard.js), тетрадь под ней остаётся открытой;
+  // тап мимо снимков и по снимку без картинки закрывает тетрадь, как раньше
+  if(typeof postcardShow === "function"){ const s = nbSnapAt(d); if(s && s.img && postcardShow(s, "notebook")) return true; }
   nbClose("touch");
   return true;
 }
