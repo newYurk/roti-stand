@@ -23,7 +23,13 @@
 <link rel="stylesheet" href="stand.css?v=2026-11-17-b82">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pangolin&display=swap">
-<style>/* сборка 103: облик мелками — подписи рукой (Pangolin, как в макете H) */ body.crayon #hint, body.crayon #topbar { font-family: Pangolin, "Comic Sans MS", system-ui, sans-serif; }</style>
+<style>/* сборка 103: облик мелками — подписи рукой (Pangolin, как в макете H) */ body.crayon #hint, body.crayon #topbar { font-family: Pangolin, "Comic Sans MS", system-ui, sans-serif; }
+/* сборка 105: служебная строка — бумажный ярлык с тёмной надписью: оранжевый текст на вечернем небе не читался */
+html:not(.dev) body.crayon #topbar { left:0; right:0; top:calc(6px + env(safe-area-inset-top, 0px)); text-align:center; }
+html:not(.dev) body.crayon #live { display:inline-block; max-width:calc(100% - 120px); padding:3px 12px 4px; font-size:15px; line-height:1.2;
+  color:#3a2a24 !important; background:#f3e6c8; border-radius:4px 9px 5px 10px / 9px 4px 10px 5px; box-shadow:0 1.5px 0 rgba(58,42,36,.35);
+  transform:rotate(-.7deg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html:not(.dev) body.crayon #live:empty { display:none; }</style>
 
 </head>
 <body>
@@ -129,18 +135,18 @@
   </div>
 </div>
 
-<script src="stand.js?v=2026-11-28-b104"></script>
-<script src="crayon.js?v=2026-11-28-b104"></script>
+<script src="stand.js?v=2026-12-01-b105"></script>
+<script src="crayon.js?v=2026-12-01-b105"></script>
 <script src="counter-item.js?v=2026-09-19"></script>
 <script src="drizzle.js?v=2026-11-18-b100"></script>
 <script src="banana.js?v=2026-11-18-b92"></script>
 <script src="egg.js?v=2026-11-18-b85"></script>
-<script src="evening.js?v=2026-11-28-b104"></script>
+<script src="evening.js?v=2026-12-01-b105"></script>
 <script src="guest.js?v=2026-11-18-b95"></script>
 <script src="notebook.js?v=2026-11-18-b85"></script>
 <script src="night.js?v=2026-11-28-b104"></script>
 <script src="postcard.js?v=2026-12-01-b105"></script>
-<script src="shelf.js?v=2026-11-17-b80"></script>
+<script src="shelf.js?v=2026-12-01-b105"></script>
 <script src="milk.js?v=2026-11-18-b95"></script>
 </body>
 </html>

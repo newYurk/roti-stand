@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-11-28 · миска, радио, крышка, лампа и пёс — мелком · 104";
+const BUILD = "2026-12-01 · дизайнерский проход: тесто без сетки, ярлык подсказки, старт с миски · 105";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -2551,6 +2551,7 @@ window.dishShownPose = dishShownPose;
 function drawTray(g,screen,sx){
   const T=trayRect(); if(!T) return;
   const q=[screen({x:T.left,y:T.top}),screen({x:T.right,y:T.top}),screen({x:T.right,y:T.bottom}),screen({x:T.left,y:T.bottom})];
+  if(typeof crayonOn!=="undefined" && crayonOn && typeof Path2D!=="undefined"){ crayonQuad(g,q,CRAYON_PROP.trayPaper); return; }   // сборка 105: бумажный лоток мелком
   g.save(); g.fillStyle=TRAY_PAPER; g.strokeStyle=TRAY_RIM; g.lineWidth=Math.max(1,2*sx); g.lineJoin="round";
   g.beginPath(); q.forEach((p,i)=>i ? g.lineTo(p.x,p.y) : g.moveTo(p.x,p.y)); g.closePath(); g.fill(); g.stroke();
   g.restore();
@@ -3393,14 +3394,32 @@ function* dishFacesSteps(g,faces,screen,H,zk,shadow=true,shift=null,noShadow=nul
     return k===1 ? color : color.map(c=>Math.min(255,c*k));
   };
   const tri=new Float64Array(6);   // экранные три первые точки последней залитой грани — для пятен
+  // Сборка 105: в облике мелками тава почти чёрная, и в швы между гранями (сглаживание края каждой грани)
+  // она просвечивала тёмной сеткой треугольников. Грань теста рисуется на SEAM_PX шире от своего центра —
+  // соседние грани перекрывают шов; цвет, пятна и свет считаются по прежним точкам (tri).
+  // Прозрачность сырого листа при этом дала бы светлую сетку там, где грани перекрылись, поэтому в облике мелками
+  // грань непрозрачна, а «просвет» тавы подмешан в её цвет (seamMix — доля тавы, считает paint): сырой лист
+  // по-прежнему темнее схватившегося.
+  const seamOn=typeof crayonOn!=="undefined" && crayonOn, SEAM_PX=0.7, grown=[], SEAM_TAVA=[47,45,51], SEAM_SHOW=0.35;
+  let seamMix=0;
+  const seamCol=c=>seamMix ? [c[0]+(SEAM_TAVA[0]-c[0])*seamMix,c[1]+(SEAM_TAVA[1]-c[1])*seamMix,c[2]+(SEAM_TAVA[2]-c[2])*seamMix] : c;
   const top=(i,off)=>{
-    const f=faces[i], p=screen(f.points[0],f), y0=p.y-off(0); g.beginPath(); g.moveTo(p.x,y0); tri[0]=p.x; tri[1]=y0;
+    const f=faces[i], p=screen(f.points[0],f), y0=p.y-off(0); tri[0]=p.x; tri[1]=y0;
+    if(seamOn && f.kind==="dough"){
+      const n=f.points.length; let mx=p.x, my=y0; grown.length=0; grown.push(p.x,y0);
+      for(let k=1;k<n;k++){ const q=screen(f.points[k],f), y=q.y-off(k); grown.push(q.x,y); mx+=q.x; my+=y; if(k<3){ tri[k*2]=q.x; tri[k*2+1]=y; } }
+      mx/=n; my/=n; g.beginPath();
+      for(let k=0;k<n;k++){ const dx=grown[2*k]-mx, dy=grown[2*k+1]-my, d=Math.hypot(dx,dy)||1, x=grown[2*k]+dx/d*SEAM_PX, y=grown[2*k+1]+dy/d*SEAM_PX; k ? g.lineTo(x,y) : g.moveTo(x,y); }
+      g.closePath();
+    } else {
+    g.beginPath(); g.moveTo(p.x,y0);
     for(let k=1;k<f.points.length;k++){ const q=screen(f.points[k],f), y=q.y-off(k); g.lineTo(q.x,y); if(k<3){ tri[k*2]=q.x; tri[k*2+1]=y; } }
     g.closePath();
+    }
     if(VC && faces[i].kind==="dough" && faces[i].points.length===3){   // сборка 90: фон по вершинам
       // свет тоже по вершинам (кроме поворота блюда): у кромки склон круче, и свет грани давал осколки
       const o=VC.T.off[i], id=VC.T.id, A=VC.acc, ps=faces[i].points;
-      const c=m=>{ const v=id[o+m]*4, k=VL ? vlight(o+m,ps[m]) : ink; return [Math.min(255,A[v]*k),Math.min(255,A[v+1]*k),Math.min(255,A[v+2]*k)]; };
+      const c=m=>{ const v=id[o+m]*4, k=VL ? vlight(o+m,ps[m]) : ink; return seamCol([Math.min(255,A[v]*k),Math.min(255,A[v+1]*k),Math.min(255,A[v+2]*k)]); };
       g.fillStyle=crustGradientCached(g,faces[i],tri,c(0),c(1),c(2));
     }
     g.fill();
@@ -3461,6 +3480,7 @@ function* dishFacesSteps(g,faces,screen,H,zk,shadow=true,shift=null,noShadow=nul
     g.globalAlpha=f.kind==="filling" ? (f.fill==="egg" ? EGG_WHITE_A : 1)
       : H ? Math.min(.95,.72+doughMM(f.tone)*.3)*doughSet(f)
       : Math.max(.48,Math.min(.92,.48+doughMM(f.tone)*.3));
+    if(seamOn && f.kind==="dough"){ seamMix=(1-g.globalAlpha)*SEAM_SHOW; g.globalAlpha=1; g.fillStyle=rgb(seamCol(tone(f, ink))); } else seamMix=0;
     if(H){ const hs=H.vert(k); top(k,m=>hs[m]*zk); } else top(k,()=>0);
     if(f.kind==="dough" && !(buried && buried[k])) drawCrustSpots(g,f,tri);   // сборка 86, раунд 2: пятна круглые и на таве
   };
@@ -4393,6 +4413,11 @@ function drawBoard(g,sx,sy){
   const B=boardRect(); if(!B) return;
   const P=(x,y)=>({x:prX(x,y)*sx,y:prY(x,y)*sy});
   const a=P(B.x0,B.y0), b=P(B.x1,B.y0), c=P(B.x1,B.y1), d=P(B.x0,B.y1), th=Math.max(2,(d.y-a.y)*.045);
+  if(typeof crayonOn!=="undefined" && crayonOn){   // сборка 105: доска мелком — светлое дерево с волокном, торец темнее
+    crayonQuad(g,[d,c,{x:c.x,y:c.y+th},{x:d.x,y:d.y+th}],CRAYON_PROP.boardEdge);
+    crayonQuad(g,[a,b,c,d],CRAYON_PROP.board,true);
+    return;
+  }
   g.fillStyle="#4a3722"; g.beginPath(); g.moveTo(d.x,d.y); g.lineTo(c.x,c.y); g.lineTo(c.x,c.y+th); g.lineTo(d.x,d.y+th); g.closePath(); g.fill();
   g.fillStyle="#7d6240"; g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x,b.y); g.lineTo(c.x,c.y); g.lineTo(d.x,d.y); g.closePath(); g.fill();
 }
@@ -8227,6 +8252,7 @@ function drawStretchTarget(g, sx, sy){
   if(phase !== "TABLE" || sheetHidden) return;
   const c2 = stepNo===1 ? centerOfSheet() : targetC();   // с шага 2 мишень стоит на столе (targetC)
   g.strokeStyle = "#4a3a24"; g.lineWidth = Math.max(1, R_(2));
+  if(typeof crayonOn !== "undefined" && crayonOn){ g.strokeStyle = "rgba(255,247,222,0.85)"; g.lineWidth = Math.max(1.5, R_(3)); g.lineCap = "round"; }   // сборка 105: пунктир мелом, как в макете H
   g.setLineDash([R_(10), R_(8)]);
   if(stepNo===1){
     g.beginPath();
