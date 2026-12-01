@@ -204,8 +204,12 @@ function eveGeo(){
   const ch = Math.min(chOld, Math.max(30*u, Math.min(44*u, A*0.135)));
   const counter = { x0:W*0.04, x1:W*0.96, y0:A*0.92 - ch, y1:A*0.92 };
   // Навес тележки: полосы во всю ширину у верхнего края, зубцы вниз (crayon.js рисует; в прежнем облике его нет).
-  const ah = Math.max(22*u, Math.min(46*u, A*0.145));
-  const awn = { y1:ah, drop:ah*0.24, n:Math.max(5, Math.round(W/(44*u))) };
+  // В альбоме (900×420, 844×390) полоса над тавой — всего 72 px, и навес в 22 px с зубцами закрывал место и абажур
+  // лампы: там навес — узкая кромка у самого верха (≈10 px с зубцами), полосы уже, зубцы глубже — чтобы читался
+  // навесом, а не бордюром. Низ навеса выше абажура (верх абажура — lamp.y − lamp.s). Портрет не меняется.
+  const wide = W > H;
+  const ah = wide ? Math.max(6*u, Math.min(10*u, A*0.09)) : Math.max(22*u, Math.min(46*u, A*0.145));
+  const awn = wide ? { y1:ah, drop:ah*0.45, n:Math.max(5, Math.round(W/(30*u))) } : { y1:ah, drop:ah*0.24, n:Math.max(5, Math.round(W/(44*u))) };
   const ls = Math.max(12*u, Math.min(22*u, A*0.10));
   const lamp = { x:W - 46*u, y:A*0.34, s:ls, hit:Math.max(36*u, ls*1.9) };
   const radio = { x0:counter.x0 + 8*u, y1:counter.y0 + 3*u, w:40*u, h:24*u };
