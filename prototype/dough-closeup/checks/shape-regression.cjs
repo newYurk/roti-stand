@@ -114,8 +114,41 @@ test('(b) uncut circle and square at full spread: no figure; 12 ordinary cut set
   assert.ok(none / total >= 0.8, `no figure ${none}/${total}: ${rows.join(' | ')}`);
   console.log(`     ordinary cut sets without a figure: ${none}/${total}`);
 });
-test('(b) a deliberately shaped cut set (four deep corner cuts → diamond) gets the leaf, with the hero\'s line', () => {
-  const cuts = [ext([0, .6], [.6, 0]), ext([.4, 0], [1, .6]), ext([1, .4], [.4, 1]), ext([.6, 1], [0, .4])];
+// Приёмка 01.12: целый роти — не фигура ни под каким углом. Раньше «лист» (ромб 84:100) давали квадрат на 46 углах из 72
+// и прямоугольник 1,2:1 на 34 из 72; живьём — обычная сетка из трёх резов, повёрнутая на 33°.
+test('(b) a plain square, a disc and rectangles up to 2:1, turned to any angle (step 2.5°): square and disc never match, a rectangle in ≤ 4 angles of 72', () => {
+  const h = boot(TUNE, 390, 844); h.run(SHAPE_SRC);
+  const r = R(h, `(()=>{const rect=(w,h)=>[[[50-w/2,50-h/2],[50+w/2,50-h/2],[50+w/2,50+h/2],[50-w/2,50+h/2]]],
+    disc=[Array.from({length:48},(_,i)=>[50+50*Math.cos(i/48*2*Math.PI),50+50*Math.sin(i/48*2*Math.PI)])],
+    B={square:rect(100,100),r12:rect(100,83),r15:rect(100,67),r2:rect(100,50),disc},out={};
+    for(const k in B){let n=0,best=0;for(let a=0;a<180;a+=2.5){const p=shapeXform(B[k],a,0),d=shapeDecide(shapeClose(shapeFill(p,shapeMapOf(p))));if(d.hit)n++;best=Math.max(best,d.sc[0].score);}out[k]=[n,+best.toFixed(2)];}
+    return out;})()`);
+  console.log('     hits of 72 angles, best score: ' + JSON.stringify(r));
+  assert.equal(r.square[0], 0); assert.equal(r.disc[0], 0);
+  for (const k of ['r12', 'r15', 'r2']) assert.ok(r[k][0] <= 4, k + ' ' + r[k][0]);
+});
+test('(b) an ordinary grid of cuts (1 along + 2 across) on a square and on a round sheet, turned by 15…75° and spread: no figure', () => {
+  const grid = [[[-.2, .5], [1.2, .5]], [[1 / 3, -.2], [1 / 3, 1.2]], [[2 / 3, -.2], [2 / 3, 1.2]]], rows = [];
+  for (const sq of [true, false]) for (const deg of [15, 30, 45, 60, 75]) {
+    const { h, made } = cutDishWith(grid, sq); assert.equal(made, 3);
+    h.tick(120, 1 / 60, true);                                                       // роти съехал на лоток
+    assert.equal(h.run(`rotateDish(${deg}*Math.PI/180)`), true);
+    const r = spreadAndHold(h); rows.push(`${sq ? 'sq' : 'disc'} ${deg}°: ${r.fig ? 'FIG ' : ''}${r.dbg}`);
+    assert.equal(r.fig, null, rows[rows.length - 1]);
+  }
+  console.log('     ' + rows.filter((_, i) => i % 5 === 1).join(' | '));
+});
+test('body: a piece is measured by its place on the table, not by the number of folded layers', () => {
+  const h = stencilDish('house');
+  h.run(`{const cell=(x,y)=>({points:[{x,y},{x:x+.1,y},{x:x+.1,y:y+.1},{x,y:y+.1}],kind:"dough"}),faces=[];
+    for(let j=0;j<8;j++)for(let i=0;i<4;i++){faces.push(cell(-.45+i*.1,-.4+j*.1));       // левый кусок: один слой
+      for(let l=0;l<3;l++)faces.push(cell(.05+i*.1,-.4+j*.1));}                           // правый, того же размера: три слоя
+    dish.faces=faces;}`);
+  assert.equal(h.run('new Set(dishPieces(dish.faces)).size'), 2);
+  assert.equal(h.run('shapeBodyPolys(dish.faces,__screen,1,1).length'), 32 + 96, 'both pieces are the body');
+});
+test('(b) a deliberately shaped cut set (four cuts along a long diamond) gets the leaf, with the hero\'s line', () => {
+  const cuts = [ext([.5, .02], [.79, .5]), ext([.79, .5], [.5, .98]), ext([.5, .98], [.21, .5]), ext([.21, .5], [.5, .02])];
   const { h, made } = cutDishWith(cuts); assert.equal(made, 4);
   const r = spreadAndHold(h); assert.equal(r.fig, 'leaf', r.dbg); assert.equal(r.notes, 1);
   assert.match(h.run('dish.message'), /лист/); assert.equal(h.run('loopErrs'), 0);

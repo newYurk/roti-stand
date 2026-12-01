@@ -24,21 +24,31 @@ const SHAPE_NOTE_MS = SHAPE_FADE_IN + SHAPE_HOLD + SHAPE_FADE_OUT + 200;
 const SHAPE_AWAY = 0.06, SHAPE_FADE_FAST = 220, SHAPE_GAP_MS = 250;
 
 // Библиотека: фигуры из жизни героя, простые многоугольники (y вниз, единицы условные). Линии героя — до LINE_MAX знаков.
+// marks (приёмка 01.12) — пометки поверх контура: жилки листа, сваи дома, мачта… Незамкнутые ломаные в тех же единицах;
+// в сравнение силуэта не входят, только рисуются — чтобы ромб читался листом, а не рамкой вокруг роти.
 const SHAPE_LIB = [
   { id: "elephant", line: "…слон, как в храме детства",
     polys: [[[30,18],[88,18],[96,56],[96,68],[30,68]], [[2,30],[34,12],[34,70],[22,70],[20,100],[8,100],[6,64]], [[34,68],[46,68],[46,100],[34,100]], [[74,68],[86,68],[86,100],[74,100]], [[90,18],[100,12],[100,40],[90,40]]] },
   { id: "boat", line: "…лодка, как у пристани утром",
-    polys: [[[0,10],[100,10],[72,100],[28,100]]] },
+    polys: [[[0,10],[100,10],[72,100],[28,100]]],
+    marks: [[[9,36],[91,36]], [[50,10],[50,-34]], [[50,-34],[68,-25],[50,-16]]] },
+  // Приёмка 01.12: лист вытянут (ширина 60 из 100, была 84). Прежний ромб почти совпадал с квадратом, повёрнутым углом
+  // вверх: целый квадратный роти без единого реза «по фигуре» давал «лист» на 46 углах поворота из 72 (счёт до 0,87),
+  // живьём — обычная сетка из трёх резов, повёрнутая на 33°. Вытянутый лист с повёрнутым квадратом не совпадает ни разу.
   { id: "leaf", line: "…лист. на таком давали рис",
-    polys: [[[50,0],[92,50],[50,100],[8,50]]] },
+    polys: [[[50,0],[80,50],[50,100],[20,50]]],
+    marks: [[[50,7],[50,114]], [[50,34],[61,25]], [[50,34],[39,25]], [[50,56],[66,45]], [[50,56],[34,45]], [[50,78],[60,69]], [[50,78],[40,69]]] },
   { id: "fish", line: "…рыба. утренний улов у пирса",
-    polys: [[[0,50],[22,24],[55,20],[75,45],[100,14],[100,86],[75,55],[55,80],[22,76]]] },
+    polys: [[[0,50],[22,24],[55,20],[75,45],[100,14],[100,86],[75,55],[55,80],[22,76]]],
+    marks: [[[16,44],[20,42],[23,46],[19,48],[16,44]], [[31,36],[35,50],[31,64]]] },
   { id: "cat", line: "…кот. наш, бело-серый",
     polys: [[[14,0],[26,22],[44,22],[54,0],[60,34],[74,48],[90,42],[100,56],[92,80],[76,100],[20,100],[10,64],[20,40],[8,20]]] },
   { id: "house", line: "…дом на сваях. как у нас",
-    polys: [[[0,50],[50,0],[100,50],[100,100],[0,100]]] },
+    polys: [[[0,50],[50,0],[100,50],[100,100],[0,100]]],
+    marks: [[[0,50],[100,50]], [[42,100],[42,72],[58,72],[58,100]], [[14,100],[14,124]], [[86,100],[86,124]]] },
   { id: "tuktuk", line: "…тук-тук. Бангкок, пробка",
-    polys: [[[0,52],[16,12],[58,12],[68,40],[100,52],[100,78],[0,78]], [[6,78],[28,78],[28,98],[6,98]], [[72,78],[94,78],[94,98],[72,98]]] },
+    polys: [[[0,52],[16,12],[58,12],[68,40],[100,52],[100,78],[0,78]], [[6,78],[28,78],[28,98],[6,98]], [[72,78],[94,78],[94,98],[72,98]]],
+    marks: [[[23,22],[52,22],[59,40],[16,40],[23,22]]] },
   { id: "star", line: "…звезда. над тележкой, поздно",
     polys: [[[50,0],[62,36],[100,38],[70,60],[80,98],[50,76],[20,98],[30,60],[0,38],[38,36]]] },
 ];
@@ -110,7 +120,7 @@ function shapeLibrary() {
     const snaps = [];
     for (const m of [0, 1]) for (const a of SHAPE_SNAPS) {
       const polys = shapeXform(sh.polys, a, m), map = shapeMapOf(polys);
-      snaps.push({ a, m, polys, map, grid: shapeFill(polys, map) });
+      snaps.push({ a, m, polys, map, grid: shapeFill(polys, map), marks: shapeXform(sh.marks || [], a, m) });
     }
     return { id: sh.id, line: sh.line, snaps };
   });
@@ -139,15 +149,22 @@ function shapeFlat(q, sx, sy) {
   return [cvW * 0.5 + (q.x / sx - cvW * 0.5) / k, yT];
 }
 function shapeBodyPolys(faces, screen, sx = 1, sy = 1) {
-  const piece = dishPieces(faces), shift = pieceShiftLive(faces), area = new Map(); let big = 0;
-  faces.forEach((f, i) => { if (f.kind !== "dough") return; area.set(piece[i], (area.get(piece[i]) || 0) + polyArea(f.points)); });
-  for (const a of area.values()) if (a > big) big = a;
-  const polys = [];
+  const piece = dishPieces(faces), shift = pieceShiftLive(faces), by = new Map(), all = [];
   faces.forEach((f, i) => {
-    if (f.kind !== "dough" || area.get(piece[i]) < SHAPE_BODY_REL * big) return;
+    if (f.kind !== "dough") return;
     const o = shift && shift.get(f) || { x: 0, y: 0 };
-    polys.push(f.points.map(p => { const q = screen({ x: p.x + o.x, y: p.y + o.y }); return shapeFlat(q, sx, sy); }));
+    const poly = f.points.map(p => shapeFlat(screen({ x: p.x + o.x, y: p.y + o.y }), sx, sy));
+    let list = by.get(piece[i]); if (!list) by.set(piece[i], list = []);
+    list.push(poly); all.push(poly);
   });
+  if (!all.length) return [];
+  // Величина куска — место, которое он занимает на столе (клетки растра), а не сумма площадей граней: в конверте
+  // слои лежат друг на друге, и кусок в четыре слоя «весил» вдвое больше такого же куска в два слоя (замер приёмки
+  // 01.12 на живом конверте: шесть равных кусков сетки — сумма граней от 3,2 до 4,0 их места на столе).
+  const map = shapeMapOf(all), size = new Map(); let big = 0;
+  for (const [k, list] of by) { const g = shapeFill(list, map); let n = 0; for (let c = 0; c < g.length; c++) n += g[c]; size.set(k, n); if (n > big) big = n; }
+  const polys = [];
+  for (const [k, list] of by) if (size.get(k) >= SHAPE_BODY_REL * big) for (const q of list) polys.push(q);
   return polys;
 }
 function shapeSilhouette(faces, screen, sx = 1, sy = 1) {
@@ -158,7 +175,11 @@ function shapeSilhouette(faces, screen, sx = 1, sy = 1) {
 
 // ─── состояние кадра ───
 const shapeSt = { dish: null, eve: null, seen: new Set(), shown: false, sig: null, since: 0, checked: false, fig: null, dbg: "", last: 0 };
-const SHAPE_DEBUG = typeof location !== "undefined" && /[?&]shape=1(&|$)/.test(location.search || "");
+// ?shape=1 — два лучших балла каждой проверки в консоль. ?shape=<имя фигуры> (leaf, boat, house…) — то же и ещё: на первом
+// же удержании разведённых кусков показывается эта фигура, каким бы ни был счёт (посмотреть облик; правило «не дважды
+// за вечер» при этом не действует, «одна на роти» действует).
+const SHAPE_Q = typeof location !== "undefined" && (/[?&]shape=([a-z0-9]+)(&|$)/.exec(location.search || "") || [])[1] || "";
+const SHAPE_DEBUG = !!SHAPE_Q, SHAPE_FORCE = SHAPE_LIB.some(sh => sh.id === SHAPE_Q) ? SHAPE_Q : "";
 function shapeDbgText() { return shapeSt.dbg ? " · фигура: " + shapeSt.dbg : ""; }
 // Опорные точки — две точки самого материала: вершина первой грани теста и самая далёкая от неё. Поворот, который
 // блюдо запоминает на отпускании (rotateDish), сохраняет порядок граней и вершин, поэтому на экране эти точки не
@@ -193,10 +214,11 @@ function shapeQuiet() {
 // Одна проверка: считает, пишет в консоль при ?shape=1 и, если совпало и всё разрешено, запускает фигуру.
 function shapeCheck(faces, screen, now, sx, sy, sig) {
   const sil = shapeSilhouette(faces, screen, sx, sy); if (!sil) return null;
-  const r = shapeDecide(sil.grid), a = r.sc[0], b = r.sc[1];
+  const r = shapeDecide(sil.grid), b = r.sc[1]; let a = r.sc[0];
   shapeSt.dbg = `${a.id} ${a.score.toFixed(2)} / ${b.id} ${b.score.toFixed(2)}`;
-  if (SHAPE_DEBUG) console.log(`[shape] ${shapeSt.dbg}` + (r.hit ? " → СОВПАЛО" : "") + (r.hit && shapeSt.seen.has(a.id) ? " (уже была сегодня)" : ""));
-  if (!r.hit || shapeSt.shown || shapeSt.seen.has(a.id)) return null;
+  if (SHAPE_DEBUG) console.log(`[shape] ${shapeSt.dbg}` + (r.hit ? " → СОВПАЛО" : "") + (r.hit && shapeSt.seen.has(a.id) ? " (уже была сегодня)" : "") + (SHAPE_FORCE ? ` · показываю ${SHAPE_FORCE} (отладка)` : ""));
+  if (SHAPE_FORCE) { if (shapeSt.shown) return null; a = r.sc.find(x => x.id === SHAPE_FORCE); }
+  else if (!r.hit || shapeSt.shown || shapeSt.seen.has(a.id)) return null;
   shapeSt.shown = true; shapeSt.seen.add(a.id);
   shapeSt.fig = { id: a.id, snap: a.snap, map: sil.map, t0: now, sx, sy, sig, out: null };
   const line = shapeLibrary().find(s => s.id === a.id).line;
@@ -225,35 +247,57 @@ function shapeFrame(g, screen, faces, sx, sy) {
   if (!S.sig || shapeMoved(S.sig, sig)) { S.sig = sig; S.since = now; S.checked = false; }
   if (!S.checked && !S.fig && now - S.since >= SHAPE_STILL_MS && shapeQuiet()) { S.checked = true; shapeCheck(faces, screen, now, sx, sy, sig); }
 }
-// Контур: тонкий, тёплый, слегка «от руки» — вершины с детерминированным дрожанием, два прохода.
+// Контур фигуры (приёмка 01.12). В облике мелков (crayonOn) — линия воскового мелка цвета сгущёнки (#fbf4e2, постоянный
+// цвет из STYLE.md) с краем цвета корочки, сдвинутым на пиксель («сбитая приводка допустима»): её видно и на золотом
+// роти, и на бумаге лотка, и на доске; толщина ≈ 3 px экрана, край дрожит на ±1 px и не «кипит» (дрожь задана именем
+// фигуры). Зубец бумаги ложится поверх всего кадра (crayonOver) — и на эту линию. Прежняя линия (1 px экрана, бледно-
+// оранжевая) на телефоне терялась на роти и читалась рамкой выделения. В прежнем облике (?look=old) и в Node линия прежняя.
+// Контур поднят на высоту роти над столом (tableLiftCanvas), как линия ножа: раньше он лежал на 5–6 px экрана ниже кусков.
 function shapeDraw(g, sx, sy, now) {
   const F = shapeSt.fig, t = now - F.t0, total = SHAPE_FADE_IN + SHAPE_HOLD + SHAPE_FADE_OUT;
   let alpha = t < SHAPE_FADE_IN ? t / SHAPE_FADE_IN : t < SHAPE_FADE_IN + SHAPE_HOLD ? 1 : 1 - (t - SHAPE_FADE_IN - SHAPE_HOLD) / SHAPE_FADE_OUT;
   if (F.out !== null) alpha *= 1 - (now - F.out) / SHAPE_FADE_FAST;
   if (t >= total || alpha <= 0) { shapeSt.fig = null; return; }
-  const M = F.map, sn = F.snap, k = sn.map, N = SHAPE_N;
-  g.save(); g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(1.2, 2 * sx);
-  let seed = 0; for (const ch of F.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const M = F.map, sn = F.snap, k = sn.map;
+  const crayon = typeof crayonOn !== "undefined" && crayonOn;
+  const up = typeof tableLiftCanvas === "function" ? tableLiftCanvas() * sy : 0;
+  const px = (typeof devicePixelRatio === "number" ? Math.min(2, devicePixelRatio || 1) : 1) * sx;   // 1 px экрана в единицах холста
+  const jit = crayon ? 0.3 : 0.7;                                                                    // дрожь, клеток сетки силуэта
+  let seed0 = 0; for (const ch of F.id) seed0 = (seed0 * 31 + ch.charCodeAt(0)) >>> 0;
+  let seed = seed0;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 - 0.5; };
-  for (let pass = 0; pass < 2; pass++) {
-    g.strokeStyle = `rgba(${pass ? "255,226,170" : "244,190,110"},${(alpha * (pass ? 0.55 : 0.9)).toFixed(3)})`;
-    for (const poly of sn.polys) {
-      g.beginPath();
-      const n = poly.length; let first = true;
-      for (let i = 0; i <= n; i++) {
-        const a = poly[i % n], b = poly[(i + 1) % n], steps = i === n ? 1 : Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * k.s / 3));
-        for (let st = 0; st < steps; st++) {
-          const f = i === n ? 0 : st / steps, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
-          const gx = k.ox + (x - k.x0) * k.s + rnd() * 0.7, gy = k.oy + (y - k.y0) * k.s + rnd() * 0.7;
-          // клетка сетки → u,v силуэта → холст (v обратно сжимаем наклоном стола)
-          const u = M.x0 + (gx - M.ox) / M.s, v = M.y0 + (gy - M.oy) / M.s;
-          // обратно в холст: наклон и перспектива стенда (shapeFlat наоборот)
-          const yc = cvHor + (v - cvHor) * TILT, kk = 1 + ((v - cvHor) / cvH) * PERSP, xc = cvW * 0.5 + (u - cvW * 0.5) * kk;
-          if (first) { g.moveTo(xc * sx, yc * sy); first = false; } else g.lineTo(xc * sx, yc * sy);
-        }
+  // точка фигуры → клетка сетки → u,v силуэта → холст (shapeFlat наоборот: наклон и перспектива стенда)
+  const pt = (x, y) => {
+    const gx = k.ox + (x - k.x0) * k.s + rnd() * jit, gy = k.oy + (y - k.y0) * k.s + rnd() * jit;
+    const u = M.x0 + (gx - M.ox) / M.s, v = M.y0 + (gy - M.oy) / M.s;
+    const yc = cvHor + (v - cvHor) * TILT, kk = 1 + ((v - cvHor) / cvH) * PERSP, xc = cvW * 0.5 + (u - cvW * 0.5) * kk;
+    return [xc * sx, yc * sy - up];
+  };
+  const stroke = (poly, closed) => {                       // closed — контур (возврат в первую вершину), иначе пометка
+    const n = poly.length, last = closed ? n : n - 1; let first = true;
+    g.beginPath();
+    for (let i = 0; i <= last; i++) {
+      const a = poly[i % n], b = poly[(i + 1) % n], end = i === last;
+      const steps = end ? 1 : Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * k.s / 3));
+      for (let st = 0; st < steps; st++) {
+        const f = end ? 0 : st / steps, q = pt(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+        if (first) { g.moveTo(q[0], q[1]); first = false; } else g.lineTo(q[0], q[1]);
       }
-      g.stroke();
     }
+    g.stroke();
+  };
+  const A = v => (alpha * v).toFixed(3), thin = Math.max(1.2, 2 * sx);
+  const passes = crayon
+    ? [{ c: `rgba(126,60,16,${A(0.5)})`, w: 4.4 * px, d: 0.9 * px, same: true }, { c: `rgba(251,244,226,${A(0.96)})`, w: 3 * px, d: 0, same: true }]
+    : [{ c: `rgba(244,190,110,${A(0.9)})`, w: thin, d: 0 }, { c: `rgba(255,226,170,${A(0.55)})`, w: thin, d: 0 }];
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
+  for (const P of passes) {
+    if (P.same) seed = seed0;                               // край и мелок идут по одной и той же дрожащей линии
+    g.strokeStyle = P.c; g.lineWidth = P.w;
+    g.save(); g.translate(P.d, P.d);
+    for (const poly of sn.polys) stroke(poly, true);
+    for (const m of sn.marks) stroke(m, false);
+    g.restore();
   }
   g.restore();
 }
