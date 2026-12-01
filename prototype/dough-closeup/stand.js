@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-01 · одной рукой: низкая стойка с навесом, роти впереди пальца, короткий экран · 113";
+const BUILD = "2026-12-01 · навес в альбоме, подача без слов, доска ждёт роти · 114";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -4456,8 +4456,32 @@ function boardRect(){
   // на высоту кусков (tableLiftCanvas) — дальний край доски отодвинут на столько же, иначе поле сверху пропадало.
   return {x0:w.cx-hw,x1:w.cx+hw,y0:Math.max(w.y,w.cy-hh-tableLiftCanvas()),y1:w.cy+hh};
 }
-function drawBoard(g,sx,sy){
-  const B=boardRect(); if(!B) return;
+// Пустая доска ждёт роти (#114, 01.12): пока роти на таве, низ кадра между тавой и миской был голым столом (на 390×844 —
+// около 220 px). В облике мелками в рамке вечера доска уже лежит там, куда роти ляжет со тавы, — того же размера, что
+// boardRect() даст этому роти на столе (те же dishBounds, масштаб dishPose и поле BOARD_PAD), поэтому при посадке
+// роти она не прыгает. Пока лист складывают, доска плавно (BOARD_WAIT_S) подстраивается под новый габарит.
+// Только картинка: касания, зоны и «снять на стол» (slideEndsOnTable) не меняются. В ?look=old, ?dev=1 и Node её нет.
+const BOARD_WAIT_S = 0.35;
+let boardWait=null, boardWaitKey=null;
+function boardWaitRect(){
+  if(!(typeof crayonOn!=="undefined" && crayonOn) || !eveningOn() || !dish || dish.mode!=="fold" || phase!=="PAN"){ boardWait=null; return null; }
+  const w=zone("work"), key=dish.faces;
+  if(boardWaitKey!==key || !boardWait || boardWait.cw!==cv.width || boardWait.ch!==cv.height){
+    const b=dishBounds(), bw=b.right-b.left, bh=b.bottom-b.top; boardWaitKey=key;
+    if(!(bw>0 && bh>0)) return boardWait;
+    const perspective=1+((w.cy+w.h*.35-horizon())/cv.height)*PERSP;
+    const scale=Math.min(targetR*1.25,w.w*.72/bw/perspective,w.h*.60/bh), pad=BOARD_PAD*Math.max(bw,bh);   // как dishPose и boardRect
+    const hw=Math.min(w.w*BOARD_MAX,(bw/2+pad)*scale), hh=Math.min(w.h*BOARD_MAX,(bh/2+pad)*scale);
+    const to={hw,hh};
+    if(!boardWait || boardWait.cw!==cv.width || boardWait.ch!==cv.height) boardWait={hw,hh,to,t:performance.now(),cw:cv.width,ch:cv.height};
+    else boardWait.to=to;
+  }
+  const now=performance.now(), k=1-Math.exp(-Math.max(0,now-boardWait.t)/1000/BOARD_WAIT_S*3); boardWait.t=now;
+  boardWait.hw+=(boardWait.to.hw-boardWait.hw)*k; boardWait.hh+=(boardWait.to.hh-boardWait.hh)*k;
+  return {x0:w.cx-boardWait.hw,x1:w.cx+boardWait.hw,y0:Math.max(w.y,w.cy-boardWait.hh),y1:w.cy+boardWait.hh};
+}
+function drawBoard(g,sx,sy,R){
+  const B=R||boardRect(); if(!B) return;
   const P=(x,y)=>({x:prX(x,y)*sx,y:prY(x,y)*sy});
   const a=P(B.x0,B.y0), b=P(B.x1,B.y0), c=P(B.x1,B.y1), d=P(B.x0,B.y1), th=Math.max(2,(d.y-a.y)*.045);
   if(typeof crayonOn!=="undefined" && crayonOn){   // сборка 105: доска мелком — светлое дерево с волокном, торец темнее
@@ -8102,6 +8126,7 @@ function draw(){
   if(typeof eveningDraw==="function") eveningDraw(g, sx, sy, 0);   // небо, стойка, радио, миска — под тестом
 
   if(dish){
+    { const BW=boardWaitRect(); if(BW) drawBoard(g,sx,sy,BW); }   // пустая доска ждёт роти (#114): под стуком тавы не вздрагивает
     const kn = panKnock && phase==="PAN" && dish.mode==="fold";   // лист на таве вздрагивает вместе с ней
     if(kn){ g.save(); g.translate(0, -panKnock*sy); }
     drawDish(g,sx,sy);
