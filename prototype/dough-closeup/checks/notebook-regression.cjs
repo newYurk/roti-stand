@@ -498,7 +498,7 @@ test('N7', 'screen wake lock: asked when the lamp is lit, asked again after the 
     return W;
   };
   const h = nb(); const W = mock(h);
-  tap(h, h.spots().bowl); assert.deepEqual(W.asked, [], 'not before the lamp');
+  tap(h, h.spots().work); assert.deepEqual(W.asked, [], 'not before the lamp');   // build 105: the bowl lights the lamp too, so the silent spot is the table
   light(h);
   assert.deepEqual(W.asked, ['screen'], 'asked when the lamp is lit');
   assert.equal(h.run('!!eveWake'), true);
