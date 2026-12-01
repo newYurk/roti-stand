@@ -7,7 +7,7 @@
    Рамка вечера (evening.js) зовёт отсюда под typeof: notebookDown / notebookMove / notebookUp,
    notebookUpdate, notebookDrawItem, notebookDraw, notebookSnap, notebookNewEvening, notebookOpen,
    notebookState, notebookExport. Без этого файла вечер идёт как в шаге 2.
-   Сборка 105: тап по снимку в открытой тетради открывает карточку этого роти (postcard.js, под typeof).
+   Сборка 108: тап по снимку в открытой тетради открывает карточку этого роти (postcard.js, под typeof).
    Пока тетрадь открыта, жарка стоит, как под крышкой (тот же fryHold стенда), гостья ждёт (guest.js).
    Правило владелицы 17.11: плоские фигуры в палитре стенда, без свечения и частиц; из движения —
    только выезд листа. Сама тетрадь открывается один раз за вечер, после первого ответа Сом, на 1,2 с. */
@@ -122,7 +122,7 @@ function notebookSnap(to){
   if(to === "som" && typeof GST !== "undefined" && GST.answers.length){ const a = GST.answers[GST.answers.length - 1]; step = Math.max(step, a.step || 0); answer = a.answer; }
   to = to === "som" || to === "dog" ? to : "counter";       // «dog» — шаг 4 (night.js): роти ушёл псу
   const snap = { to, img, crisp:+(+dishCrisp || 0).toFixed(1), step, ts:new Date().toISOString() };
-  // сборка 105: фаза дня, в которой роти подан, — её место рисует карточка роти (postcard.js). В облике мелками это
+  // сборка 108: фаза дня, в которой роти подан, — её место рисует карточка роти (postcard.js). В облике мелками это
   // место на экране (оно меняется только между роти), в прежнем облике — фаза по часу телефона.
   if(typeof crayonPhaseOf === "function"){
     const ph = typeof crayonOn !== "undefined" && crayonOn ? crayonPhase : crayonPhaseOf(crayonHour());
@@ -265,7 +265,7 @@ function notebookUp(id, cx, cy, cancel){
   const dx = d.x - d.x0, dy = d.y - d.y0, u = eveGeo().u;
   if(Math.abs(dx) >= NB_SWIPE*u && Math.abs(dx) > Math.abs(dy)){ nbTurn(dx < 0 ? 1 : -1); return true; }   // свайп влево — к следующему вечеру
   if(d.arrow && nbTurn(d.arrow)) return true;
-  // сборка 105: тап по снимку — карточка этого роти (postcard.js), тетрадь под ней остаётся открытой;
+  // сборка 108: тап по снимку — карточка этого роти (postcard.js), тетрадь под ней остаётся открытой;
   // тап мимо снимков и по снимку без картинки закрывает тетрадь, как раньше
   if(typeof postcardShow === "function"){ const s = nbSnapAt(d); if(s && s.img && postcardShow(s, "notebook")) return true; }
   nbClose("touch");
