@@ -198,8 +198,14 @@ function eveGeo(){
   const sky = { y0:0, y1:A*0.50 };
   // Стойка: 30 % полосы; на низком экране (полоса уже 300 px) тоньше, до 40 px — место над ней нужно
   // гостье (шаг 2: на 375×667 её рамка была 100×91 px). Нижний край стойки не двигается.
-  const ch = A >= 300*u ? A*0.30 : Math.min(A*0.30, Math.max(40*u, A*0.30 - (300*u - A)*0.55));
+  const chOld = A >= 300*u ? A*0.30 : Math.min(A*0.30, Math.max(40*u, A*0.30 - (300*u - A)*0.55));
+  // Одной рукой (#114, #116): стойка низкая — борт тика 30–44 px вместо плиты в четверть экрана (на 390×844 было
+  // 95 px, стало 43). Нижний край по-прежнему на месте; освободившаяся высота — месту и гостье, над ними навес.
+  const ch = Math.min(chOld, Math.max(30*u, Math.min(44*u, A*0.135)));
   const counter = { x0:W*0.04, x1:W*0.96, y0:A*0.92 - ch, y1:A*0.92 };
+  // Навес тележки: полосы во всю ширину у верхнего края, зубцы вниз (crayon.js рисует; в прежнем облике его нет).
+  const ah = Math.max(22*u, Math.min(46*u, A*0.145));
+  const awn = { y1:ah, drop:ah*0.24, n:Math.max(5, Math.round(W/(44*u))) };
   const ls = Math.max(12*u, Math.min(22*u, A*0.10));
   const lamp = { x:W - 46*u, y:A*0.34, s:ls, hit:Math.max(36*u, ls*1.9) };
   const radio = { x0:counter.x0 + 8*u, y1:counter.y0 + 3*u, w:40*u, h:24*u };
@@ -208,7 +214,9 @@ function eveGeo(){
   const bowl = { x:work.x, y:H - 64*u, rx:62*u, ry:24*u };
   const lidR = PAN_R*1.08;                              // крышка закрывает плиту с бортом: ни лист, ни маргарин из-под неё не торчат
   const lump = { x:work.x, y:work.y, r:34*u };
-  return { W, H, u, pan, work, A, sky, counter, lamp, radio, bowl, lidR, lump };
+  // Тетрадь лежит на столе справа от миски, под большим пальцем (была у радио на стойке, 190 px от верха).
+  const note = { w:44*u, h:30*u, x:Math.min(W - 40*u, bowl.x + bowl.rx + 46*u), y:bowl.y - 3*u };
+  return { W, H, u, pan, work, A, sky, counter, lamp, radio, bowl, lidR, lump, awn, note };
 }
 function evePt(cx, cy){
   const r = cv.getBoundingClientRect();
@@ -233,9 +241,14 @@ function eveningSpots(){
   const G = eveGeo(), r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
   const c = p => ({ x:r.left + p.x*k, y:r.top + p.y*ky });
   const lid = eveLidAt(G);
+  // counter — куда вести ПАЛЕЦ, чтобы роти лёг на стойку: роти в руке идёт впереди пальца (stand.js: serveAim),
+  // поэтому палец останавливается ниже самой стойки. counterMid — середина стойки на экране; serveLine — ниже этой
+  // высоты пальца роти до стойки ещё не донесён (прицел у её нижнего края).
+  const cm = c({ x:(G.counter.x0 + G.counter.x1)/2, y:(G.counter.y0 + G.counter.y1)/2 }), cb = r.top + G.counter.y1*ky;
+  const fy = y => typeof serveFingerY === "function" ? serveFingerY(y) : y;
   return { lamp:c(G.lamp), radio:c(G.radio), bowl:c(G.bowl), pan:c(G.pan), work:c(G.work), lump:c(G.lump),
-    counter:c({ x:(G.counter.x0 + G.counter.x1)/2, y:(G.counter.y0 + G.counter.y1)/2 }),
-    counterBottom:r.top + G.counter.y1*ky, lid:lid ? c(lid) : null, lidHome:eveLidHome(), panR:PAN_R*k,
+    counter:{ x:cm.x, y:fy(cm.y) }, counterMid:cm, serveLine:fy(cb), counterTop:r.top + G.counter.y0*ky, awning:r.top + (G.awn.y1 + G.awn.drop)*ky,
+    counterBottom:cb, lid:lid ? c(lid) : null, lidHome:eveLidHome(), panR:PAN_R*k,
     swing:+eveLampAngle().toFixed(4), swings:eveSwing.n };
 }
 
@@ -424,12 +437,16 @@ function eveningDraw(g, sx, sy, layer){
     if(!(typeof crayonDrawSky === "function" && crayonDrawSky(g, sx, sy, G)))
       box(0, G.sky.y0, G.W, G.sky.y1 - G.sky.y0, EVE_SKY[EVE.over ? 3 : Math.min(3, EVE.rotiDone)]);
     if(typeof guestDraw === "function") guestDraw(g, sx, sy, G);   // гость за стойкой и полка с подарками — стойка ляжет поверх
+    if(typeof crayonAwning === "function") crayonAwning(g, sx, sy, G);   // полосатый навес над местом и гостьей (#114)
     // стойка и готовые роти на ней
     const C = G.counter;
     const CC = typeof crayonCounter === "function" ? crayonCounter() : null;   // сборка 103: тик мелком
-    box(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0, CC ? CC[0] : "#3a2c1e", true);
-    box(C.x0, C.y0, C.x1 - C.x0, Math.max(1, 2*u), CC ? CC[1] : "#4a3a24");
-    box(C.x0, C.y1 - Math.max(1, 2*u), C.x1 - C.x0, Math.max(1, 2*u), "#1d150e");
+    // одной рукой (#114): в облике мелками борт идёт от края до края кадра (по бокам торчала стойка с картинки места),
+    // нижняя кромка — корочка, а не чёрная линия
+    const cx0 = CR ? -2*u : C.x0, cw = CR ? G.W + 4*u : C.x1 - C.x0;
+    box(cx0, C.y0, cw, C.y1 - C.y0, CC ? CC[0] : "#3a2c1e", true);
+    box(cx0, C.y0, cw, Math.max(1, 2*u), CC ? CC[1] : "#4a3a24");
+    box(cx0, C.y1 - Math.max(1, 2*u), cw, Math.max(1, 2*u), CR ? "rgba(126,60,16,.6)" : "#1d150e");
     const cm = { x:(C.x0 + C.x1)/2, y:(C.y0 + C.y1)/2 }, ry = Math.min(11*u, (C.y1 - C.y0)*0.32);
     const onCounter = EVE.rotiDone - (typeof guestTook === "function" ? guestTook() : 0) - (typeof nightTook === "function" ? nightTook() : 0);   // отданные гостю и псу на стойке не лежат
     // сборка 85: роти уходит на стойку в бумажном лотке — лоток под ним

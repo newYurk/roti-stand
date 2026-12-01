@@ -2433,7 +2433,7 @@ function moveDishGesture(p,client,time){
   if(g.zone==="serve"){                       // нарезанный роти в руке: идёт за пальцем на стойку
     if(g.moved && !g.carry){ g.carry=true; g.carryFrom={x:g.end.x,y:g.end.y}; dish.message=""; }
     if(g.carry) g.slide={x:g.end.x-g.carryFrom.x,y:g.end.y-g.carryFrom.y};
-    if(g.carry && client) g.hand=toLocal(client.x,client.y-CARRY_ABOVE_CSS);   // роти висит над пальцем (dishShownPose)
+    if(g.carry && client){ const a=serveAim(g,client); g.hand=toLocal(a.x,a.y-CARRY_ABOVE_CSS); }   // роти висит над прицелом: над пальцем, а выше места взятия — впереди него (serveAim)
     return;
   }
   if((g.zone==="middle" || g.zone==="edge") && !g.carry && g.foldSide>=0 && g.moved && client){
@@ -2520,6 +2520,34 @@ function updateDishMove(){
 const TRAY_PAD = 0.10, TRAY_SCALE = 0.85, TRAY_IN = 0.03, TRAY_T = 0.30;
 const TRAY_PAPER = "#e8dcc2", TRAY_RIM = "#c9b48e";
 const CARRY_SHOW = 0.60, CARRY_ABOVE_CSS = 40;
+// Одной рукой (#116, решение 23.11: всё нужное пальцу — в нижних двух третях экрана). Роти в руке идёт ВПЕРЕДИ пальца:
+// на каждый пиксель, на который палец поднялся от места, где взял роти, роти уходит вверх ещё на SERVE_LEAD
+// пикселей (всего ×2,75). Палец остаётся над доской и ближним бортом тавы, а роти доезжает до стойки и гостьи.
+// Куда роти отпущен (стойка, гостья, середина тавы) — судится по этой точке «прицела», а не по пальцу: что видно
+// под роти, то и случится. Ниже места взятия (пёс, доска) опережения нет — там всё как было: по пальцу.
+// Только в рамке вечера; в режиме стенда (?dev=1) перенос прежний.
+const SERVE_LEAD = 1.75, SERVE_AIM_TOP_CSS = 70;
+function serveLeadOn(){ return typeof eveningActive==="function" && eveningActive(); }
+function serveAim(g,client){
+  if(!serveLeadOn() || !g || !g.client) return client;
+  const up=g.client.y-client.y; if(!(up>0)) return client;
+  const top=cv.getBoundingClientRect().top+SERVE_AIM_TOP_CSS;          // роти не уезжает за верх экрана
+  return {x:client.x, y:Math.min(client.y, Math.max(top, client.y-SERVE_LEAD*up))};
+}
+// Для проверок касаниями: где взять нарезанный роти (середина, CSS px окна) и куда поднять палец, чтобы прицел
+// встал на высоту aimY. Обратная функция serveAim: палец проходит 1/(1+SERVE_LEAD) пути роти.
+function serveGrabY(){
+  const r=cv.getBoundingClientRect(), ky=r.height/cv.height;
+  if(dishGesture && dishGesture.zone==="serve" && dishGesture.client) return dishGesture.client.y;
+  if(dish && dish.mode==="cut" && dish.cutCenter){ const q=dishPose(), cc=dish.cutCenter; return r.top+(prY(q.x+cc.x*q.scale,q.y+cc.y*q.scale)-tableLiftCanvas())*ky; }
+  const wz=zone("work"); return r.top+prY(wz.cx,wz.cy)*ky;
+}
+function serveFingerY(aimY){
+  const y0=serveGrabY(); if(!serveLeadOn() || aimY>=y0) return aimY;
+  const top=cv.getBoundingClientRect().top+SERVE_AIM_TOP_CSS;
+  return aimY<top ? aimY : y0-(y0-aimY)/(1+SERVE_LEAD);              // выше потолка прицела — только самим пальцем
+}
+window.serveAim = serveAim; window.serveFingerY = serveFingerY;
 function trayRect(){
   const b=dish && dish.cutBounds; if(!b) return null;
   const p=TRAY_PAD*Math.max(b.right-b.left,b.bottom-b.top);
@@ -2628,11 +2656,12 @@ function endDishGesture(time){
     // иначе роти остаётся на столе, где лежал.
     const last=g.samples[g.samples.length-1];
     const f={speed:0,duration:tUp-g.t0,path:Math.hypot(last.x-g.client.x,last.y-g.client.y),stale:0};
-    const over=g.carry && typeof eveningCounterHit==="function" && eveningCounterHit(last);
+    const aim=g.carry ? serveAim(g,last) : last;   // одной рукой (#116): судим по прицелу — там нарисован роти, палец ниже
+    const over=g.carry && typeof eveningCounterHit==="function" && eveningCounterHit(aim);
     // Над тавой — снова жарится, при любом числе резов и вовсе без них. Над стойкой недорезанный не подаётся.
-    const lp=toLocal(last.x,last.y), enough=cutEnough();
+    const lp=toLocal(aim.x,aim.y), enough=cutEnough();
     // Гостья сырой роти не берёт (guest.js, сборка 78): он остаётся на столе, вечер его не считает.
-    if(over && typeof guestRefuses==="function" && guestRefuses(last)){
+    if(over && typeof guestRefuses==="function" && guestRefuses(aim)){
       logPanGesture("serve-refused",f,{zone:"serve",carry:true}); dishNote("сырое — верни на таву"); return;
     }
     // Отпустила над тавой — роти снова жарится (ревью партии «жарка», 17.11: отказ гостьи был тупиком,
