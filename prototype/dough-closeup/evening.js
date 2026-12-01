@@ -356,7 +356,7 @@ function eveningLive(cur){
 // крышка и стрелка к таве; вечер окончен — ком теста (следующий вечер). Во время жеста и в тетради кольца нет.
 const EVE_RING_MS = 2500;
 function eveRingAt(G){
-  if(eveDev || eveDrag || (typeof notebookOpen === "function" && notebookOpen())) return null;
+  if(eveDev || eveDrag || (typeof notebookOpen === "function" && notebookOpen()) || (typeof postcardOpen === "function" && postcardOpen())) return null;   // сборка 110: и под открыткой роти кольца нет
   const sheet = eveEl("radioSheet"); if(sheet && !sheet.hidden) return null;
   if(performance.now() - eveIdleAt < EVE_RING_MS) return null;
   const B = G.bowl, bowl = { x:B.x, y:B.y, rx:B.rx*1.22, ry:B.ry*1.75 };
