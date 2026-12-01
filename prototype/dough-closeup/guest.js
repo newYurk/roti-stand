@@ -29,7 +29,7 @@
    GUEST_SLOT и guestSlot(): чтобы подставить PNG, код менять не нужно. */
 
 const GUEST_V = 1;
-const GUEST_SLOT = { top:34, aspect:1.1, side:88, overlap:2, sit:0.08 };   // CSS px; aspect — ширина к высоте; sit — доля высоты рамки
+const GUEST_SLOT = { top:34, aspect:1.1, side:103, overlap:2, sit:0.08 };   // CSS px; aspect — ширина к высоте; sit — доля высоты рамки; side 88 → 103 (одной рукой, #114): стойка ниже, рамка выше — ширина держится прежней (184 px на 390), зона «ей» шире картинки, полка левее
 const GUEST_ARRIVE_S = 8, GUEST_ARRIVE_COOK = 0.08;    // 8 с жарки или низ дошёл до «бледного» (cookWord)
 const GUEST_KNOCK_WAIT = 1.5, GUEST_KNOCK_S = 1.2, GUEST_HINT_S = 0.8, GUEST_ANSWER_S = 2.5;
 // Пороги хруста и ступеней — в stand.js (FRY_STEPS, FRY_CRISP, fryVerdict): у строки стенда и у неё они одни.
@@ -313,6 +313,7 @@ function guestRotiAt(){
   const pose = dishPose(), c = dish.mode === "fold" ? dishCentroid() : (dish.cutCenter || dishCentroid());
   let x = pose.x + c.x*pose.scale, y = pose.y + c.y*pose.scale, up = 0;
   const g = dishGesture;
+  if(g && g.zone === "serve" && g.carry && g.hand) return { x:prX(g.hand.x, g.hand.y), y:prY(g.hand.x, g.hand.y) };   // одной рукой: роти в руке идёт впереди пальца — она смотрит на роти, не на палец
   if(g && g.slide){ x += g.slide.x*pose.scale; y += g.slide.y*pose.scale; }
   else if(g && g.moved && g.end && dish.mode === "fold"){ x = pose.x + g.end.x*pose.scale; y = pose.y + g.end.y*pose.scale; }   // сгиб: смотрит на палец
   if(dishMove){                                            // перелёт с тавы на стол
@@ -406,7 +407,9 @@ function guestMark(){
 // картинку, целиться в неё вслепую незачем. Сама стойка (ниже y1) остаётся стойкой.
 function guestSlot(G){
   const u = G.u, S = GUEST_SLOT;
-  const y1 = G.counter.y0 + S.overlap*u, y0 = Math.min(S.top*u, y1*0.4), h = y1 - y0;
+  // одной рукой (#114): над ней навес — рамка начинается под его зубцами (было: от строки сверху, 34 px)
+  const top = G.awn ? Math.max(S.top*u, G.awn.y1 + G.awn.drop + 2*u) : S.top*u;
+  const y1 = G.counter.y0 + S.overlap*u, y0 = Math.min(top, y1*0.4), h = y1 - y0;
   const w = Math.max(40*u, Math.min(h*S.aspect, G.W - 2*S.side*u)), x0 = G.W/2 - w/2;
   const zx0 = Math.min(x0, G.counter.x0), zx1 = Math.max(x0 + w, G.lamp.x - G.lamp.hit);
   return { x0, y0, w, h, sit:S.sit*h, zone:{ x0:zx0, x1:zx1, y1 } };
@@ -421,7 +424,9 @@ function guestSpots(){
   const G = eveGeo(), S = guestSlot(G), r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
   const c = (x, y) => ({ x:r.left + x*k, y:r.top + y*ky }), F = guestShelf(G);
   return { here:GST.here, pic:guestPic(), sat:gSat, low:guestLow(), sit:S.sit*ky, pictures:guestPictures(),
-    som:c(S.x0 + S.w/2, S.y0 + S.h*0.6), slot:{ ...c(S.x0, S.y0), w:S.w*k, h:S.h*ky },
+    // som — куда вести ПАЛЕЦ, чтобы отдать ей роти (роти идёт впереди пальца, stand.js: serveAim); somAt — она сама
+    som:(p => ({ x:p.x, y:typeof serveFingerY === "function" ? serveFingerY(p.y) : p.y }))(c(S.x0 + S.w/2, S.y0 + S.h*0.6)), somAt:c(S.x0 + S.w/2, S.y0 + S.h*0.6),
+    slot:{ ...c(S.x0, S.y0), w:S.w*k, h:S.h*ky },
     zone:{ x0:r.left + S.zone.x0*k, x1:r.left + S.zone.x1*k, y1:r.top + S.zone.y1*ky },
     shelf:c(F.x0 + F.w/2, F.y), shelfTop:r.top + (F.y - 23*G.u)*ky, gifts:GST.gifts.slice(), knock:panKnock*ky, bob:+((guestPic() === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0)*ky).toFixed(2), head:+guestHeadTurn().toFixed(3),
     gaze:(g => ({ x:+g.x.toFixed(3), y:+g.y.toFixed(3) }))(guestGaze(G, S)), lean:+(guestLean()*S.h*ky).toFixed(2), watch:+guestWatchK().toFixed(3), watchDir:gWatchDir,

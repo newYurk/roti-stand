@@ -199,7 +199,8 @@ function notebookUpdate(dt){
 // ─────────────────────────── раскладка (пиксели холста)
 function nbGeo(G){
   const u = G.u, R = G.radio;
-  const item = { x0:R.x0 + R.w + 8*u, w:30*u, h:21*u, y1:R.y1 };
+  // одной рукой (#116): тетрадь лежит на столе справа от миски (eveGeo().note), а не у радио на стойке
+  const item = G.note ? { x0:G.note.x - G.note.w/2, w:G.note.w, h:G.note.h, y1:G.note.y + G.note.h/2 } : { x0:R.x0 + R.w + 8*u, w:30*u, h:21*u, y1:R.y1 };
   item.y0 = item.y1 - item.h; item.x1 = item.x0 + item.w; item.x = item.x0 + item.w/2; item.y = item.y0 + item.h/2;
   const h = Math.min(G.H*0.58, 400*u), x0 = G.W*0.03, x1 = G.W*0.97, y0 = G.H - h*nbAnim;
   const pad = 9*u, foot = 38*u, mid = (x0 + x1)/2;

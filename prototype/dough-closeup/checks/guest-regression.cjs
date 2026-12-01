@@ -521,7 +521,7 @@ test('G8', 'layout at 390×844 and 375×667: her picture is above the counter, b
     const h = guest({ w, hh }); light(h);
     const G = h.gs(), S = h.spots();
     assert.ok(G.slot.x > 0 && G.slot.x + G.slot.w < w && G.slot.y > 0, 'the slot is inside the screen');
-    assert.ok(Math.abs(G.slot.y + G.slot.h - (S.counter.y - (S.counterBottom - S.counter.y))) < 4, 'the slot stands on the top edge of the counter');
+    assert.ok(Math.abs(G.slot.y + G.slot.h - S.counterTop) < 4, 'the slot stands on the top edge of the counter');   // one hand (#116): spots().counter is where the FINGER goes (the roti runs ahead of it); the counter itself is counterTop…counterBottom
     assert.ok(G.zone.x1 < S.lamp.x - 10, 'the lamp is to the right of her'); assert.ok(G.shelf.x + 37 < G.slot.x, 'the shelf is to the left of her picture');
     assert.equal(G.pictures, false, 'placeholders (no Image in Node)');
     assert.ok(G.slot.h >= 108, `her picture is at least 108 px tall (${G.slot.h.toFixed(0)})`);

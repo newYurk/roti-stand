@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-01 · подсказки без слов, тени штрихом, фигура в кусках · 112";
+const BUILD = "2026-12-01 · одной рукой: низкая стойка с навесом, роти впереди пальца, короткий экран · 113";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -323,8 +323,11 @@ function layoutPan(){
       // Тава берёт всё, что даёт кадр: в портрете упор идёт в ШИРИНУ, и борт встаёт
       // в pad от края. Потолок 1,45 — чтобы на нестандартно вытянутом экране тава не
       // раздулась вокруг крошечного роти.
+      // Одной рукой (#116): в рамке вечера над тавой остаётся полоса места, гостьи и стойки не ниже eveFit.need
+      // (короткий экран — см. eveFitUpdate); тава под неё уменьшается, а лист — вместе с тавой (sheetSpan).
+      const need = eveningOn() && !frameOn ? eveFit.need : 0;
       PAN_R = Math.max(8, Math.min(rotiHalf*1.45, (cv.width*0.5 - pad)/RIM,
-                                   room*0.5/(TILT*RIM)));
+                                   room*0.5/(TILT*RIM), need ? (doughTop - pad*2 - need)/(TILT*(RIM + 1.16)) : Infinity));
       cxS = cv.width*0.5;
       cyS = doughTop - pad*2 - PAN_R*TILT*RIM;
     } else {
@@ -2435,7 +2438,7 @@ function moveDishGesture(p,client,time){
   if(g.zone==="serve"){                       // нарезанный роти в руке: идёт за пальцем на стойку
     if(g.moved && !g.carry){ g.carry=true; g.carryFrom={x:g.end.x,y:g.end.y}; dish.message=""; }
     if(g.carry) g.slide={x:g.end.x-g.carryFrom.x,y:g.end.y-g.carryFrom.y};
-    if(g.carry && client) g.hand=toLocal(client.x,client.y-CARRY_ABOVE_CSS);   // роти висит над пальцем (dishShownPose)
+    if(g.carry && client){ const a=serveAim(g,client); g.hand=toLocal(a.x,a.y-CARRY_ABOVE_CSS); }   // роти висит над прицелом: над пальцем, а выше места взятия — впереди него (serveAim)
     return;
   }
   if((g.zone==="middle" || g.zone==="edge") && !g.carry && g.foldSide>=0 && g.moved && client){
@@ -2522,6 +2525,34 @@ function updateDishMove(){
 const TRAY_PAD = 0.10, TRAY_SCALE = 0.85, TRAY_IN = 0.03, TRAY_T = 0.30;
 const TRAY_PAPER = "#e8dcc2", TRAY_RIM = "#c9b48e";
 const CARRY_SHOW = 0.60, CARRY_ABOVE_CSS = 40;
+// Одной рукой (#116, решение 23.11: всё нужное пальцу — в нижних двух третях экрана). Роти в руке идёт ВПЕРЕДИ пальца:
+// на каждый пиксель, на который палец поднялся от места, где взял роти, роти уходит вверх ещё на SERVE_LEAD
+// пикселей (всего ×2,75). Палец остаётся над доской и ближним бортом тавы, а роти доезжает до стойки и гостьи.
+// Куда роти отпущен (стойка, гостья, середина тавы) — судится по этой точке «прицела», а не по пальцу: что видно
+// под роти, то и случится. Ниже места взятия (пёс, доска) опережения нет — там всё как было: по пальцу.
+// Только в рамке вечера; в режиме стенда (?dev=1) перенос прежний.
+const SERVE_LEAD = 1.75, SERVE_AIM_TOP_CSS = 70;
+function serveLeadOn(){ return typeof eveningActive==="function" && eveningActive(); }
+function serveAim(g,client){
+  if(!serveLeadOn() || !g || !g.client) return client;
+  const up=g.client.y-client.y; if(!(up>0)) return client;
+  const top=cv.getBoundingClientRect().top+SERVE_AIM_TOP_CSS;          // роти не уезжает за верх экрана
+  return {x:client.x, y:Math.min(client.y, Math.max(top, client.y-SERVE_LEAD*up))};
+}
+// Для проверок касаниями: где взять нарезанный роти (середина, CSS px окна) и куда поднять палец, чтобы прицел
+// встал на высоту aimY. Обратная функция serveAim: палец проходит 1/(1+SERVE_LEAD) пути роти.
+function serveGrabY(){
+  const r=cv.getBoundingClientRect(), ky=r.height/cv.height;
+  if(dishGesture && dishGesture.zone==="serve" && dishGesture.client) return dishGesture.client.y;
+  if(dish && dish.mode==="cut" && dish.cutCenter){ const q=dishPose(), cc=dish.cutCenter; return r.top+(prY(q.x+cc.x*q.scale,q.y+cc.y*q.scale)-tableLiftCanvas())*ky; }
+  const wz=zone("work"); return r.top+prY(wz.cx,wz.cy)*ky;
+}
+function serveFingerY(aimY){
+  const y0=serveGrabY(); if(!serveLeadOn() || aimY>=y0) return aimY;
+  const top=cv.getBoundingClientRect().top+SERVE_AIM_TOP_CSS;
+  return aimY<top ? aimY : y0-(y0-aimY)/(1+SERVE_LEAD);              // выше потолка прицела — только самим пальцем
+}
+window.serveAim = serveAim; window.serveFingerY = serveFingerY;
 function trayRect(){
   const b=dish && dish.cutBounds; if(!b) return null;
   const p=TRAY_PAD*Math.max(b.right-b.left,b.bottom-b.top);
@@ -2630,11 +2661,12 @@ function endDishGesture(time){
     // иначе роти остаётся на столе, где лежал.
     const last=g.samples[g.samples.length-1];
     const f={speed:0,duration:tUp-g.t0,path:Math.hypot(last.x-g.client.x,last.y-g.client.y),stale:0};
-    const over=g.carry && typeof eveningCounterHit==="function" && eveningCounterHit(last);
+    const aim=g.carry ? serveAim(g,last) : last;   // одной рукой (#116): судим по прицелу — там нарисован роти, палец ниже
+    const over=g.carry && typeof eveningCounterHit==="function" && eveningCounterHit(aim);
     // Над тавой — снова жарится, при любом числе резов и вовсе без них. Над стойкой недорезанный не подаётся.
-    const lp=toLocal(last.x,last.y), enough=cutEnough();
+    const lp=toLocal(aim.x,aim.y), enough=cutEnough();
     // Гостья сырой роти не берёт (guest.js, сборка 78): он остаётся на столе, вечер его не считает.
-    if(over && typeof guestRefuses==="function" && guestRefuses(last)){
+    if(over && typeof guestRefuses==="function" && guestRefuses(aim)){
       logPanGesture("serve-refused",f,{zone:"serve",carry:true}); dishNote("сырое — верни на таву"); return;
     }
     // Отпустила над тавой — роти снова жарится (ревью партии «жарка», 17.11: отказ гостьи был тупиком,
@@ -4724,10 +4756,41 @@ let flatH = null;                              // карта нажима: 1 т�
 // вечернем экране с глубоким столом лист выходил крупнее сковороды (сборка 41).
 function sheetSpan(z){
   const s = Math.min(z.w, z.h);
-  if(!frameOn) return s;
+  if(!frameOn) return s * eveFitUpdate(s).k;
   layoutPan();                                   // в раме тава от листа не зависит
   const k = 1 + ((panC.y - horizon())/cv.height) * PERSP;
   return Math.min(s, PAN_R / (1.25 * k * TARGET_FRAC));
+}
+// ─── Короткий экран в рамке вечера (одной рукой, #116; комментарий 01.12 о Safari)
+// Видимая область Safari на iPhone с панелями — около 390×664, на iPhone SE 2 — 375×548. Тава и лист считались
+// от ширины, поэтому на коротком экране сжимался только верх: место, стойка и гостья (на 548 px она была ростом
+// 42 px, полоса над тавой — 110 px). Теперь высота делится честно: полоса над тавой (небо с местом, гостья,
+// стойка, eveGeo().A) держит не меньше EVE_TOP_MIN высоты кадра, а тава и лист уменьшаются ВМЕСТЕ, в той же
+// пропорции, что у них была бы без этого условия (тава не становится уже роти). На 390×844 условие не действует
+// (полоса и так 38 % кадра) и на 375×667 (30 %) — там ничего не меняется. Лист меньше не дальше чем до EVE_FIT_MIN; если и так не
+// хватает, уступает полоса. Только рамка вечера в портрете; стенд (?dev), альбом и рамы-картинки — как были.
+const EVE_TOP_MIN = 0.29, EVE_FIT_MIN = 0.70;      // 0,29: на 375×667 (экран проверок) полоса 199 px — условие не действует
+let eveFit = { key:"", k:1, need:0 };
+function eveFitUpdate(s){
+  if(!(eveningOn() && !frameOn && stackedLayout())){ eveFit = { key:"", k:1, need:0 }; return eveFit; }
+  const key = cv.width + "x" + cv.height + ":" + Math.round(s);
+  if(eveFit.key === key) return eveFit;
+  const keep = [targetR, panC, PAN_R], kAt = ty => 1 + ((ty - horizon())/cv.height)*PERSP;
+  const fits = () => PAN_R >= ratio0*targetR*kAt(panC.y) - 0.5;
+  eveFit = { key:"", k:1, need:0 };
+  targetR = s*TARGET_FRAC; layoutPan();                              // без условия: какая пропорция тавы к роти
+  const ratio0 = PAN_R/(targetR*kAt(panC.y));
+  eveFit.need = cv.height*EVE_TOP_MIN;
+  let k = 1;
+  for(;;){
+    targetR = s*TARGET_FRAC*k; layoutPan();
+    if(fits() || k <= EVE_FIT_MIN) break;
+    k = Math.max(EVE_FIT_MIN, Math.round((k - 0.01)*100)/100);
+  }
+  if(!fits()){ eveFit.need = 0; layoutPan(); eveFit.need = prY(panC.x, panC.y) - PAN_R*TILT*1.16; }   // предел: уступает полоса
+  targetR = keep[0]; panC = keep[1]; PAN_R = keep[2];
+  eveFit.key = key; eveFit.k = k;
+  return eveFit;
 }
 function build(){
   runTuneAtBuild = { ...TUNE };

@@ -521,10 +521,12 @@ test('F6', 'the refusal is not a dead end: a raw cut roti refused by Som is carr
     const before = h.eve().rotiDone;
     serve(h, h.gs().som);
     assert.equal(lastPan(h).outcome, 'serve-refused'); assert.equal(live(h), 'сырое — верни на таву'); assert.equal(h.run('dish.mode'), 'cut');
-    const P = h.spots().pan, R = h.spots().panR;
-    serve(h, { x: P.x - R * 0.93, y: P.y });
+    // one hand (#116): above the grab point the roti in the hand runs ahead of the finger and the release is judged by
+    // where the roti is (the aim), so the finger goes to the height that brings the ROTI to the rim / the middle
+    const P = h.spots().pan, R = h.spots().panR, aim = p => ({ x: p.x, y: h.run(`serveFingerY(${p.y})`) });
+    serve(h, aim({ x: P.x - R * 0.93, y: P.y }));
     assert.equal(lastPan(h).outcome, 'serve-back', 'released at the rim of the tava: still on the table'); assert.equal(h.run('dish.mode'), 'cut');
-    serve(h, P);
+    serve(h, aim(P));
     assert.equal(lastPan(h).outcome, 'pan-back'); assert.equal(h.run('dish.mode'), 'fold'); assert.equal(h.run('phase'), 'PAN');
     assert.equal(h.run('dish.cuts.length'), 0, 'whole again'); assert.equal(h.run('dish.folds'), 4); assert.equal(h.run('envelopeDone()'), true);
     assert.equal(h.eve().rotiDone, before, 'the evening did not count it'); assert.equal(h.eve().ball, true);
