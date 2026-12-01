@@ -152,7 +152,11 @@ function serve(h, { short = false } = {}) {
   const B = rotiBox(h), S = h.spots();
   // short: released at the rim of the tava, not reaching the counter. (It used to be the middle of the tava; since
   // the review fixes of the frying batch, 17.11, the middle of the tava takes the roti back to fry on — V3 below.)
-  const to = short === 'pan' ? { x: S.pan.x, y: S.pan.y } : short ? { x: S.pan.x - S.panR * 0.93, y: S.pan.y } : { x: S.counter.x, y: S.counter.y };
+  // one hand (#116): the roti in the hand runs ahead of the finger above the grab point, and the release is judged by
+  // where the roti is — so for the tava the finger goes to the height that brings the ROTI there (serveFingerY);
+  // spots().counter is already that finger point for the counter
+  const fy = y => h.run(`serveFingerY(${y})`);
+  const to = short === 'pan' ? { x: S.pan.x, y: fy(S.pan.y) } : short ? { x: S.pan.x - S.panR * 0.93, y: fy(S.pan.y) } : { x: S.counter.x, y: S.counter.y };
   drive(h, line(B.c, to, { v: 420, hold: 80 }), { settle: 30 });
 }
 function ballByScriptAndTouches(h) { stretched(h); toPan(h); envelope(h); toTable(h); cut(h); serve(h); }

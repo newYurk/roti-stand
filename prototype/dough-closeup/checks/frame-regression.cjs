@@ -270,7 +270,9 @@ test('F7', 'carried: the roti in the hand on its way to the counter; the layout 
   stretched(h); toPan(h); h.frames(3); envelope(h); until(h, PALE); toTable(h); cut22(h); h.frames(30);
   const B = rotiBox(h);
   h.touch('start', 't1', B.c.x, B.c.y); h.frames(3);
-  const at = go(h, B.c, { x: B.c.x, y: B.c.y - 60 });
+  // one hand (#116): the roti runs ahead of the finger (×2.75 above the grab point), so 60 px of the finger would bring
+  // it over the middle of the tava (released there it fries again); 20 px keeps it over the table, as the check means
+  const at = go(h, B.c, { x: B.c.x, y: B.c.y - 20 });
   assert.equal(h.run('gestureLive()'), true, 'the roti is in the hand');
   const out = check('carried', h, () => {
     h.touch('end', 't1', at.x, at.y); h.frames(30);

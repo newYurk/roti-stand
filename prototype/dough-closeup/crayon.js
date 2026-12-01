@@ -5,12 +5,14 @@
 // зубец бумаги (как мелок цепляется за крафт). Физика, жесты и раскладка не меняются.
 // Выключить: ?look=old (запоминается на устройстве), включить обратно: ?look=crayon. Час для проверки: ?h=19.5.
 const CRAYON_PH = {
-  morning: { sky:"#f3e2b0", table:"#b7c4c4", line:"#d4e8ea", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24" },
-  day:     { sky:"#efe2c0", table:"#c3cbc8", line:"#f4f6ee", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24" },
-  evening: { sky:"#e9a05c", table:"#b4a6a6", line:"#f2b06e", tint:"#ffc9a3",  tintA:0.10, counter:["#8a5030","#5c3420"], ink:"#fbe8c8" },
-  night:   { sky:"#1f2150", table:"#8f8fa6", line:"#ffd25e", tint:"#5f62a3",  tintA:0.16, counter:["#6e4430","#3f2a22"], ink:"#f3e6c8" },
-  deep:    { sky:"#262a3d", table:"#6f7084", line:"#b9b7d8", tint:"#3b3f7a",  tintA:0.18, counter:["#5a3c30","#33241e"], ink:"#dcd6f0" },
+  morning: { sky:"#f3e2b0", table:"#b7c4c4", line:"#d4e8ea", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24", awn:["#3f9a93","#f3e6c8"] },
+  day:     { sky:"#efe2c0", table:"#c3cbc8", line:"#f4f6ee", tint:null,       tintA:0,    counter:["#b0703c","#8a5228"], ink:"#3a2a24", awn:["#3f9a93","#f3e6c8"] },
+  evening: { sky:"#e9a05c", table:"#b4a6a6", line:"#f2b06e", tint:"#ffc9a3",  tintA:0.10, counter:["#8a5030","#5c3420"], ink:"#fbe8c8", awn:["#39887f","#ecd9b4"] },
+  night:   { sky:"#1f2150", table:"#8f8fa6", line:"#ffd25e", tint:"#5f62a3",  tintA:0.16, counter:["#6e4430","#3f2a22"], ink:"#f3e6c8", awn:["#2e6f73","#c9c0b4"] },
+  deep:    { sky:"#262a3d", table:"#6f7084", line:"#b9b7d8", tint:"#3b3f7a",  tintA:0.18, counter:["#5a3c30","#33241e"], ink:"#dcd6f0", awn:["#285a62","#a9a4a8"] },
 };
+// Навес (сборка «одной рукой», #114): бирюза и крем макета H (awn1 #3f9a93, awn2 #f3e6c8); вечером и ночью полосы
+// глуше, как стойка — под навесом свет лампы слабее, чем на столе.
 const CRAYON_V = "2026-12-01-b105";
 let crayonOn = false, crayonPhase = "evening", crayonBand = null, crayonTableImg = null, crayonTablePat = null, crayonTooth = null, crayonToothPat = null;
 
@@ -123,8 +125,37 @@ function crayonDrawSky(g, sx, sy, G){
   if(!crayonOn) return false;
   // сборка 105: пока картинка места грузится (сеть телефона), небо — ровный цвет этого часа, а не чужой блок
   if(!crayonBand){ g.fillStyle = CRAYON_PH[crayonPhase].sky; g.fillRect(0, 0, G.W*sx, G.counter.y1*sy); return true; }
-  const W = G.W*sx, bottom = G.counter.y1*sy, h = W * crayonBand.height / crayonBand.width;
-  g.drawImage(crayonBand, 0, bottom - h, W, h);
+  // Одной рукой (#114): низ картинки места (борт тележки макета, банки, бананы, яйца — нижние 19 %) не рисуется:
+  // стойка стала низкой, и старая нарисованная стойка торчала бы над ней и по бокам. Место встаёт на стойку водой и землёй.
+  const W = G.W*sx, bottom = G.counter.y1*sy, K = CRAYON_BAND_KEEP, h = W * crayonBand.height * K / crayonBand.width;
+  if(bottom - h > 0){ g.fillStyle = CRAYON_PH[crayonPhase].sky; g.fillRect(0, 0, W, bottom - h + 1); }
+  g.drawImage(crayonBand, 0, 0, crayonBand.width, crayonBand.height*K, 0, bottom - h, W, h);
+  return true;
+}
+const CRAYON_BAND_KEEP = 0.81;
+// Полосатый навес тележки у верхнего края кадра: n полос (бирюза / крем), низ каждой — зубец-дуга. Рисуется мелком
+// (crayonQuad: рваный край, косой штрих, контур) один раз в свой холст и дальше кладётся картинкой — девять контуров
+// со штрихом каждый кадр были бы лишней работой. Размеры — eveGeo().awn (evening.js), цвета — CRAYON_PH[фаза].awn.
+let crayonAwnCache = null;
+function crayonAwning(g, sx, sy, G){
+  if(!crayonOn || !G || !G.awn || typeof Path2D === "undefined" || typeof document === "undefined") return false;
+  const W = Math.round(G.W*sx), y1 = G.awn.y1*sy, d = G.awn.drop*sy, H = Math.ceil(y1 + d) + 4, key = W + "x" + H + crayonPhase;
+  if(!crayonAwnCache || crayonAwnCache.key !== key){
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const q = c.getContext("2d"), P = CRAYON_PH[crayonPhase].awn, n = G.awn.n, w = W/(n - 0.4), x00 = -w*0.2;
+    for(let i=0;i<n;i++){
+      const x = x00 + i*w, pts = [{ x, y:-8 }, { x:x + w, y:-8 }, { x:x + w, y:y1 }];
+      for(let k=1;k<6;k++) pts.push({ x:x + w - w*k/6, y:y1 + d*Math.sin(Math.PI*k/6) });   // зубец: дуга вниз
+      pts.push({ x, y:y1 });
+      crayonQuad(q, pts, P[i%2]);
+    }
+    // шов кромки: одна неровная линия мелком поперёк полос
+    q.globalAlpha = 0.45; q.strokeStyle = crayonDarker(P[0], 0.55); q.lineWidth = Math.max(1, y1*0.03); q.beginPath();
+    for(let x = 0; x <= W; x += 18) x ? q.lineTo(x, y1*0.80 + Math.sin(x*0.031)*y1*0.02) : q.moveTo(x, y1*0.80);
+    q.stroke();
+    crayonAwnCache = { key, c };
+  }
+  g.drawImage(crayonAwnCache.c, 0, 0);
   return true;
 }
 // Пока лампа не горит, кадр под небом приглушён (вечерняя механика «тронь лампу»). Днём слабее, ночью сильнее.
