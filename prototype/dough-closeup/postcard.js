@@ -265,6 +265,7 @@ function postcardPaint(snap, c){
 //    pin — прищепка сверху (ночной кадр); tape — полоска скотча сверху (тетрадь); shadow — цвет тени листа.
 const PC_MINI_M = 9;                  // поле вокруг листа в его холсте, CSS px: тень, прищепка, скотч
 const PC_MINI_ROTI = 0.80;            // лоток роти — такая доля короткой стороны листа
+const PC_MINI_F = 7;                  // CSS px: мельче время подачи на листе не пишется
 const pcMinis = new Map();            // ключ → { c, k }
 function pcTime(ts){
   const d = ts ? new Date(ts) : null;
@@ -284,9 +285,11 @@ function pcMiniPaint(g, snap, w, h, o){
   g.save(); g.translate(S*0.5 - S*0.01, S*0.5 + (tall ? S*0.02 : 0)); g.rotate(-0.035); g.scale(S*PC_MINI_ROTI/PC_RS, S*PC_MINI_ROTI/PC_RS);
   pcRoti(g, snap, CR); g.restore();
   if(!o.plain && (wide || tall)){
-    const text = pcTime(snap.ts), F = Math.min(15, S*0.18);
+    // время мельче PC_MINI_F не читается (вчерашняя верёвка на коротком экране) — тогда на полосе одна метка, крупнее
+    const F = Math.min(15, S*0.18), text = F >= PC_MINI_F ? pcTime(snap.ts) : "";
     let mx, my, mr, tx, ty, align;
-    if(tall){ const strip = h - S; mr = Math.min(strip*0.46, S*0.19); mx = w - mr - S*0.07; my = S + strip*0.5 - S*0.035; tx = S*0.085; ty = my + F*0.36; align = "left"; }
+    if(tall && !text){ const strip = h - S; mr = Math.min(strip*0.44, S*0.3); mx = w*0.5; my = S + strip*0.5 - S*0.035; }
+    else if(tall){ const strip = h - S; mr = Math.min(strip*0.46, S*0.19); mx = w - mr - S*0.07; my = S + strip*0.5 - S*0.035; tx = S*0.085; ty = my + F*0.36; align = "left"; }
     else { const col = w - S; mr = Math.min(col*0.36, S*0.19); mx = S + col*0.5 - S*0.03; my = h*0.37; tx = mx; ty = my + mr + F*1.22; align = "center"; }
     g.save(); g.translate(mx, my); g.scale(mr/PC_MR, mr/PC_MR); pcSticker(g, snap, CR); g.restore();
     if(text){
