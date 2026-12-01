@@ -512,8 +512,8 @@ function nbMaliCrayon(g, P){
   }
   // маленькая Сом: кофта, пучок, волосы, лицо, серьги, глаза закрыты, улыбка
   const hx = P.x0 + pw*0.70, hy = P.y0 + ph*0.76, h = m*0.115;
-  g.save(); g.beginPath(); g.rect(hx - h*3, hy - h*3, h*6, h*4.9); g.clip();
-  crayonBlob(g, hx, hy + h*2.9, h*2.1, h*1.6, H.blouse, 0);
+  g.save(); g.beginPath(); g.rect(hx - h*3, hy - h*3, h*6, h*5.55); g.clip();   // плечи: верх овала, низ срезан ровно, как у наклейки
+  crayonBlob(g, hx, hy + h*2.75, h*2.0, h*1.5, H.blouse, 0);
   g.restore();
   crayonBlob(g, hx, hy - h*1.5, h*0.5, h*0.44, H.hair, 0);
   crayonBlob(g, hx, hy - h*0.12, h*1.12, h*1.25, H.hair, 0);
