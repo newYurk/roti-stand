@@ -20,6 +20,12 @@ const NB_SLIDE_S = 0.18, NB_PEEK_S = 1.2, NB_SWIPE = 40;   // выезд лис�
 const NB_QUIET_S = 2.5;                                // показ «сама» — не раньше, чем через столько после подачи или загрузки
 const NB_PAPER = "#e8dcc0", NB_INK = "#3a2c1e", NB_COVER = "#b5563f", NB_BRASS = "#d9a441";
 const NB_PHASES = ["morning", "day", "evening", "night", "deep"];   // фазы дня из crayon.js: в какой подан роти (поле ph снимка)
+// сборка 111, облик мелками (макет H, экран S21): синяя обложка, страницы в клетку с пятнами масла, рисунок Мали мелком,
+// снимки — маленькие открытки на крафте (postcard.js), дата вечера рукой. В прежнем облике и в Node всё как было.
+const NB_H = { cover:"#3f5f7a", spine:"#2c4558", page:"#f4ead2", page2:"#efe3c8", grid:"#9fb6c8", fold:"#a49478", oil:"#d8b778", oil2:"#e0c890", stain:"#b88a4a", ink:"#3a2a24",
+  gold:"#e9a53c", crust:"#b8621c", cut:"#6a3410", skin:"#b47650", hair:"#221916", ring:"#e9c25a", blouse:"#c4532f" };
+const NB_FONT = 'Pangolin, "Comic Sans MS", "Marker Felt", system-ui, sans-serif';   // тот же, что на открытке
+const NB_TILT = [-0.022, 0.016, -0.012];               // как вклеены открытки: постоянный наклон, рад
 
 function nbFresh(){ return { v:NB_V, cur:false, peeked:false, evenings:[] }; }
 let NB = nbFresh();
@@ -211,6 +217,18 @@ function nbItemHit(G, p){
   if(p.x < I.x0 - 7*u || p.x > I.x1 + 14*u || Math.abs(p.y - I.y) > 24*u) return false;
   return Math.abs(p.x - I.x) <= Math.abs(p.x - G.radio.x);    // у самого радио касание — радио
 }
+function nbCrayon(){ return typeof crayonOn !== "undefined" && !!crayonOn && typeof crayonRect === "function" && typeof Path2D !== "undefined"; }
+function nbCards(){ return nbCrayon() && typeof postcardMini === "function"; }   // снимки — маленькими открытками
+function nbCoverCol(){ return nbCrayon() ? [NB_H.cover, NB_H.spine] : [NB_COVER, "#8a4b3c"]; }   // обложка и корешок: их же берёт кнопка «в тетрадь»
+// Прямоугольник снимка i на странице (пиксели холста): его рисуют и по нему попадают. В прежнем облике — квадрат снимка;
+// в облике мелками — лист открытки: квадрат и место метки справа от него.
+function nbCardBox(N, i){
+  const C = N.cells[i];
+  if(!C) return null;
+  if(!nbCards()) return { x:C.x, y:C.y, w:C.s, h:C.s };
+  const u = N.u;
+  return { x:C.x + 2*u, y:C.y + 3*u, w:N.right.x1 - C.x - 3*u, h:C.s - 6*u };
+}
 // Где что, в CSS px окна — для проверок касаниями.
 function notebookSpots(){
   const G = eveGeo(), N = nbGeo(G), r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
@@ -220,7 +238,8 @@ function notebookSpots(){
     sheet:{ x0:r.left + N.sheet.x0*k, x1:r.left + N.sheet.x1*k, y0:r.top + N.sheet.y0*ky, h:N.sheet.h*ky },
     leftPage:c({ x:(N.left.x0 + N.left.x1)/2, y:(N.left.y0 + N.left.y1)/2 }),
     prev:nbPage > 0 ? c(N.prev) : null, next:nbPage < pages.length - 1 ? c(N.next) : null,
-    snaps:pg.snaps.map((s, i) => ({ to:s.to, kb:nbKb(s.img), ...c({ x:N.cells[i].x + N.cells[i].s/2, y:N.cells[i].y + N.cells[i].s/2 }), s:N.cells[i].s*k })) };
+    snaps:pg.snaps.map((s, i) => ({ to:s.to, kb:nbKb(s.img), ...c({ x:N.cells[i].x + N.cells[i].s/2, y:N.cells[i].y + N.cells[i].s/2 }), s:N.cells[i].s*k,
+      box:(B => ({ ...c(B), w:B.w*k, h:B.h*ky }))(nbCardBox(N, i)) })) };
 }
 
 // ─────────────────────────── ввод (evening.js зовёт первым; true — касание забрано)
@@ -251,10 +270,14 @@ function notebookMove(id, cx, cy){
 }
 // Снимок под тапом: и нажатие, и отпускание — внутри одной ячейки открытой страницы.
 function nbSnapAt(d){
+  const i = nbSnapIndex(d), pages = nbPages(), pg = pages[Math.min(nbPage, pages.length - 1)];
+  return i < 0 ? null : pg.snaps[i];
+}
+function nbSnapIndex(d){
   const N = nbGeo(eveGeo()), pages = nbPages(), pg = pages[Math.min(nbPage, pages.length - 1)];
-  const inside = (C, x, y) => x >= C.x && x <= C.x + C.s && y >= C.y && y <= C.y + C.s;
-  for(let i = 0; i < pg.snaps.length && i < N.cells.length; i++) if(inside(N.cells[i], d.x0, d.y0) && inside(N.cells[i], d.x, d.y)) return pg.snaps[i];
-  return null;
+  const inside = (B, x, y) => !!B && x >= B.x && x <= B.x + B.w && y >= B.y && y <= B.y + B.h;
+  for(let i = 0; i < pg.snaps.length && i < N.cells.length; i++){ const B = nbCardBox(N, i); if(inside(B, d.x0, d.y0) && inside(B, d.x, d.y)) return i; }
+  return -1;
 }
 function notebookUp(id, cx, cy, cancel){
   nbTouches.delete(id);
@@ -277,6 +300,18 @@ function notebookUp(id, cx, cy, cancel){
 function notebookDrawItem(g, sx, sy, G){
   if(eveDev) return;
   const I = nbGeo(G).item, u = G.u;
+  if(nbCrayon()){
+    // сборка 111: мелком — рваный край, штрих и контур, как у радио рядом; обложка синяя (макет H), место и размер прежние
+    const R = (x, y, w, h, fill) => crayonRect(g, x*sx, y*sy, w*sx, h*sy, fill);
+    R(I.x0, I.y0, I.w, I.h, NB_H.cover);
+    R(I.x0 + 3*u, I.y1 - 4.5*u, I.w - 3*u, 4.5*u, NB_H.page);          // срез страниц
+    R(I.x0, I.y0, 4.5*u, I.h, NB_H.spine);                              // корешок
+    crayonBlob(g, (I.x0 + I.w*0.44)*sx, (I.y0 + I.h*0.38)*sy, 4.2*u*sx, 3.2*u*sy, NB_BRASS, 0);   // латунная ложка
+    g.fillStyle = NB_BRASS; g.beginPath();
+    g.moveTo((I.x0 + I.w*0.44 + 3*u)*sx, (I.y0 + I.h*0.38 - 0.9*u)*sy); g.lineTo((I.x0 + I.w*0.44 + 14*u)*sx, (I.y0 + I.h*0.38 - 0.5*u)*sy);
+    g.lineTo((I.x0 + I.w*0.44 + 14*u)*sx, (I.y0 + I.h*0.38 + 0.9*u)*sy); g.lineTo((I.x0 + I.w*0.44 + 3*u)*sx, (I.y0 + I.h*0.38 + 0.7*u)*sy); g.closePath(); g.fill();
+    return;
+  }
   const box = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x*sx, y*sy, w*sx, h*sy); };
   box(I.x0, I.y0, I.w, I.h, NB_COVER);
   box(I.x0, I.y1 - 4*u, I.w, 4*u, NB_PAPER);
@@ -387,6 +422,7 @@ function notebookDraw(g, sx, sy, G){
   const N = nbGeo(G), u = G.u, S = N.sheet;
   const box = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x*sx, y*sy, w*sx, h*sy); };
   box(0, 0, G.W, G.H, `rgba(8,6,10,${(0.55*nbAnim).toFixed(3)})`);   // сцена затемнена: один плоский слой
+  if(nbCards()){ nbDrawCrayon(g, sx, sy, G, N); return; }
   box(S.x0, S.y0, S.x1 - S.x0, S.h, NB_COVER);                       // переплёт
   box(S.x0 + 4*u, S.y0 + 4*u, S.x1 - S.x0 - 8*u, S.h, NB_PAPER);     // разворот
   box(S.mid - Math.max(.5, 0.75*u), S.y0 + 4*u, Math.max(1, 1.5*u), S.h, "#b9a988");   // сгиб
@@ -408,6 +444,169 @@ function notebookDraw(g, sx, sy, G){
   const tri = (A, d) => { g.beginPath(); g.moveTo((A.x + d*9*u)*sx, (A.y - 9*u)*sy); g.lineTo((A.x - d*7*u)*sx, A.y*sy); g.lineTo((A.x + d*9*u)*sx, (A.y + 9*u)*sy); g.closePath(); g.fill(); };
   if(nbPage > 0) tri(N.prev, 1);
   if(nbPage < pages.length - 1) tri(N.next, -1);
+}
+
+// ─────────────────────────── открытая тетрадь мелком (сборка 111)
+// Неровный прямоугольник и пятно — края дрожат, форма постоянная (зависит только от размера и зерна).
+function nbRag(x, y, w, h, amp, seed){
+  const P = new Path2D(), pts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  P.moveTo(x, y);
+  for(let e = 0; e < 4; e++){
+    const [ax, ay] = pts[e], [bx, by] = pts[(e + 1)%4], len = Math.hypot(bx - ax, by - ay) || 1, n = Math.max(2, Math.round(len/9));
+    const nx = -(by - ay)/len, ny = (bx - ax)/len;
+    for(let i = 1; i <= n; i++){
+      const t = i/n, j = i === n ? 0 : amp*(0.55*Math.sin(t*Math.PI*3 + e*1.9 + seed) + 0.30*Math.sin(i*1.7 + e + seed*2.3) + 0.15*Math.sin(i*4.1 + seed*0.7));
+      P.lineTo(ax + (bx - ax)*t + nx*j, ay + (by - ay)*t + ny*j);
+    }
+  }
+  P.closePath();
+  return P;
+}
+function nbBlob(cx, cy, rx, ry, amp, seed){
+  const P = new Path2D(), n = 44;
+  for(let i = 0; i < n; i++){
+    const a = i/n*Math.PI*2, k = 1 + amp*(0.5*Math.sin(a*3 + seed) + 0.3*Math.sin(a*7 + seed*2.3) + 0.2*Math.sin(a*13 + seed*0.7));
+    if(i) P.lineTo(cx + Math.cos(a)*rx*k, cy + Math.sin(a)*ry*k); else P.moveTo(cx + Math.cos(a)*rx*k, cy + Math.sin(a)*ry*k);
+  }
+  P.closePath();
+  return P;
+}
+// Ход мелка: ломаная с круглыми концами, второй проход светлее и чуть в сторону — воск ложится неровно.
+function nbChalk(g, pts, w, color, alpha){
+  const run = (dx, dy, lw, a) => {
+    g.globalAlpha = a; g.lineWidth = lw; g.beginPath();
+    pts.forEach((p, i) => { const j = 0.35*Math.sin(i*2.3 + p[0]*0.31 + p[1]*0.17); if(i) g.lineTo(p[0] + dx + j, p[1] + dy - j); else g.moveTo(p[0] + dx, p[1] + dy); });
+    g.stroke();
+  };
+  g.save(); g.strokeStyle = color; g.lineCap = "round"; g.lineJoin = "round";
+  run(0, 0, w, alpha == null ? 0.9 : alpha); run(w*0.22, -w*0.16, w*0.45, 0.35);
+  g.restore();
+}
+// Рука Мали мелком: тот же рисунок, что пером (nbMali), — роти, лучи хруста вокруг и маленькая довольная Сом, — но
+// закрашен: золото роти с корочкой, рыжие лучи, у Сом лицо, пучок, серьги и кофта. Единицы — CSS px страницы.
+function nbMaliCrayon(g, P){
+  const pw = P.x1 - P.x0, ph = P.y1 - P.y0, m = Math.min(pw, ph*0.62);
+  const cx = P.x0 + pw*0.47, cy = P.y0 + ph*0.38, r = m*0.27, H = NB_H;
+  const roti = new Path2D();
+  for(let i = 0; i <= 48; i++){
+    const t = i/48*Math.PI*2, c = Math.cos(t), s = Math.sin(t), w = 1 + 0.03*Math.sin(5*t + 0.4) + 0.012*Math.sin(11*t + 2.1);
+    const x = cx + Math.sign(c)*Math.pow(Math.abs(c), 0.62)*r*w, y = cy + Math.sign(s)*Math.pow(Math.abs(s), 0.62)*r*0.94*w;
+    if(i) roti.lineTo(x, y); else roti.moveTo(x, y);
+  }
+  roti.closePath();
+  crayonFillPath(g, roti, H.gold, cx - r, cy - r, 2*r, 2*r);
+  g.save(); g.clip(roti);
+  for(let i = 0; i < 18; i++){                              // подпалины: тёмные крапины, как на роти макета
+    const a = i*2.4, d = r*(0.2 + 0.62*((i*37)%17)/17), x = cx + Math.cos(a)*d, y = cy + Math.sin(a)*d*0.9;
+    g.globalAlpha = 0.55; g.fillStyle = i%3 ? "#c8742a" : "#7e3c10"; g.fill(nbBlob(x, y, r*(0.035 + 0.03*((i*13)%7)/7), r*0.028, 0.25, i));
+  }
+  g.globalAlpha = 0.5; g.strokeStyle = H.crust; g.lineWidth = r*0.13; g.lineJoin = "round"; g.stroke(roti);   // корочка по краю
+  g.restore();
+  nbChalk(g, [[cx - r*0.80, cy + r*0.05], [cx - r*0.2, cy - r*0.03], [cx + r*0.82, cy + r*0.04]], 2.3, H.cut, 0.85);   // два реза крест-накрест
+  nbChalk(g, [[cx + r*0.03, cy - r*0.76], [cx - r*0.03, cy], [cx + r*0.04, cy + r*0.78]], 2.3, H.cut, 0.85);
+  for(let i = 0; i < 16; i++){                              // лучи хруста: длинный через один; в сторону Сом — без лучей
+    const a = i/16*Math.PI*2 + 0.2;
+    if(a > 0.35 && a < 1.25) continue;
+    const r0 = r*1.28, r1 = r*(i%2 ? 1.48 : 1.66), j = 0.06*Math.sin(i*2.3);
+    nbChalk(g, [[cx + Math.cos(a)*r0, cy + Math.sin(a)*r0], [cx + Math.cos(a + j)*r1, cy + Math.sin(a + j)*r1]], 3, i%2 ? H.gold : H.crust, 0.9);
+  }
+  // маленькая Сом: кофта, пучок, волосы, лицо, серьги, глаза закрыты, улыбка
+  const hx = P.x0 + pw*0.70, hy = P.y0 + ph*0.76, h = m*0.115;
+  g.save(); g.beginPath(); g.rect(hx - h*3, hy - h*3, h*6, h*4.9); g.clip();
+  crayonBlob(g, hx, hy + h*2.9, h*2.1, h*1.6, H.blouse, 0);
+  g.restore();
+  crayonBlob(g, hx, hy - h*1.5, h*0.5, h*0.44, H.hair, 0);
+  crayonBlob(g, hx, hy - h*0.12, h*1.12, h*1.25, H.hair, 0);
+  crayonBlob(g, hx, hy + h*0.12, h*0.92, h*1.02, H.skin, 0);
+  g.save(); g.lineCap = "round";
+  for(const s of [-1, 1]){
+    g.globalAlpha = 0.95; g.strokeStyle = H.ring; g.lineWidth = 1.6; g.beginPath(); g.ellipse(hx + s*h*1.08, hy + h*0.85, h*0.2, h*0.26, 0, 0, Math.PI*2); g.stroke();
+    g.strokeStyle = H.ink; g.lineWidth = 1.5; g.beginPath(); g.ellipse(hx + s*h*0.40, hy + h*0.02, h*0.22, h*0.18, 0, 0.15*Math.PI, 0.85*Math.PI); g.stroke();
+  }
+  g.strokeStyle = H.ink; g.lineWidth = 1.5; g.beginPath(); g.ellipse(hx, hy + h*0.44, h*0.34, h*0.28, 0, 0.1*Math.PI, 0.9*Math.PI); g.stroke();
+  g.restore();
+}
+// Разворот без снимков: обложка, две страницы в клетку, пятна масла, сгиб, рисунок Мали. Единицы — CSS px от угла листа.
+function nbSpreadPaint(g, N){
+  const u = N.u, S = N.sheet, w = (S.x1 - S.x0)/u, h = S.h/u, H = NB_H, mid = w/2, B = 4;
+  const rel = P => ({ x0:(P.x0 - S.x0)/u, x1:(P.x1 - S.x0)/u, y0:(P.y0 - S.y0)/u, y1:(P.y1 - S.y0)/u });
+  // обложка: низ уходит за край экрана; косой штрих темнее, контур темнее заливки
+  const cover = nbRag(0, 0, w, h + 14, 1.5, 0.9);
+  g.fillStyle = H.cover; g.fill(cover);
+  g.save(); g.clip(cover); g.globalAlpha = 0.3; g.strokeStyle = H.spine; g.lineWidth = 1.6; g.beginPath();
+  for(let t = -h; t < w; t += 7){ g.moveTo(t, 0); g.lineTo(t + h*0.55, h + 14); }
+  g.stroke(); g.restore();
+  g.save(); g.globalAlpha = 0.7; g.strokeStyle = H.spine; g.lineWidth = 1.6; g.lineJoin = "round"; g.stroke(cover); g.restore();
+  // страницы
+  const pages = [[B, B, mid - B - 0.4, h + 10, H.page, 2.3], [mid + 0.4, B + 0.6, mid - B - 0.4, h + 10, H.page2, 3.9]];
+  for(const [x, y, pw, ph, fill, seed] of pages){
+    const pg = nbRag(x, y, pw, ph, 1.1, seed);
+    g.fillStyle = fill; g.fill(pg);
+    g.save(); g.clip(pg);
+    g.strokeStyle = H.grid; g.lineWidth = 0.8; g.lineCap = "round";
+    g.globalAlpha = 0.55; g.beginPath();                    // клетка: строки ярче, столбцы слабее
+    for(let yy = y + 15; yy < h + 2; yy += 13){ g.moveTo(x, yy + 0.6*Math.sin(yy*0.9 + seed)); for(let xx = x + 30; xx <= x + pw + 30; xx += 30) g.lineTo(xx, yy + 0.6*Math.sin(xx*0.05 + yy*0.9 + seed)); }
+    g.stroke();
+    g.globalAlpha = 0.30; g.beginPath();
+    for(let xx = x + 9; xx < x + pw; xx += 13){ g.moveTo(xx + 0.5*Math.sin(xx*0.7 + seed), y); for(let yy = y + 40; yy <= h + 40; yy += 40) g.lineTo(xx + 0.5*Math.sin(yy*0.04 + xx*0.7 + seed), yy); }
+    g.stroke();
+    g.restore();
+    g.save(); g.globalAlpha = 0.55; g.strokeStyle = "#b9a988"; g.lineWidth = 1; g.lineJoin = "round"; g.stroke(pg); g.restore();
+  }
+  // пятна масла и след от жестянки
+  const L = rel(N.left), R = rel(N.right), lw = L.x1 - L.x0, lh = L.y1 - L.y0;
+  g.save();
+  g.globalAlpha = 0.42; g.fillStyle = H.oil; g.fill(nbBlob(L.x0 + lw*0.26, L.y0 + lh*0.74, 27, 19, 0.16, 1.3));
+  g.globalAlpha = 0.5; g.fillStyle = H.oil2; g.fill(nbBlob(L.x0 + lw*0.80, L.y0 + lh*0.10, 13, 9, 0.2, 4.2));
+  g.globalAlpha = 0.4; g.fillStyle = H.oil; g.fill(nbBlob(R.x0 + (R.x1 - R.x0)*0.52, h - 13, 20, 11, 0.18, 2.6));
+  g.globalAlpha = 0.5; g.strokeStyle = H.stain; g.lineWidth = 1.5; g.stroke(nbBlob(L.x0 + lw*0.22, L.y0 + lh*0.985, 21, 19, 0.05, 5.7));
+  g.restore();
+  // сгиб: короткие штрихи вдоль корешка
+  g.save(); g.globalAlpha = 0.5; g.strokeStyle = H.fold; g.lineWidth = 1; g.lineCap = "round"; g.beginPath();
+  for(let yy = B + 3; yy < h + 4; yy += 5){ g.moveTo(mid - 4.5, yy); g.lineTo(mid + 4.5, yy + 3 + Math.sin(yy)); }
+  g.moveTo(mid, B); g.lineTo(mid + 0.6, h + 10);
+  g.stroke(); g.restore();
+  nbMaliCrayon(g, L);
+}
+let nbSpreadBake = null;             // запечённый разворот: { key, c, M, k }
+function nbSpreadGet(N, k){
+  const u = N.u, S = N.sheet, w = (S.x1 - S.x0)/u, h = S.h/u, key = [w.toFixed(1), h.toFixed(1), k.toFixed(3)].join("|");
+  if(nbSpreadBake && nbSpreadBake.key === key) return nbSpreadBake;
+  const M = 4, c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil((w + 2*M)*k)); c.height = Math.max(1, Math.ceil((h + M)*k));
+  const g = c.getContext("2d");
+  if(g){ g.setTransform(k, 0, 0, k, M*k, M*k); try{ nbSpreadPaint(g, N); }catch(e){} }
+  return (nbSpreadBake = { key, c, M, k });
+}
+// «23.11» — дата вечера рукой, по часам телефона.
+function nbDate(ts){
+  const d = ts ? new Date(ts) : null;
+  return !d || isNaN(d) ? "" : `${d.getDate()}.${d.getMonth() + 1}`;
+}
+function nbDrawCrayon(g, sx, sy, G, N){
+  const u = G.u, k = u*sx, S = N.sheet, e = nbSpreadGet(N, k);
+  g.drawImage(e.c, S.x0*sx - e.M*k, S.y0*sy - e.M*k);
+  const pages = nbPages(), pg = pages[Math.min(nbPage, pages.length - 1)];
+  // дата вечера — рукой, в верхнем углу левой страницы (слов нет: только число и месяц)
+  const date = nbDate(pg.snaps.length ? pg.snaps[0].ts : pg.ts);
+  if(date){
+    g.save(); g.translate((N.left.x0 + 4*u)*sx, (N.left.y0 + 21*u)*sy); g.rotate(-0.03);
+    g.fillStyle = NB_H.ink; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.font = `${(23*k).toFixed(1)}px ${NB_FONT}`; g.fillText(date, 0, 0);
+    g.restore();
+  }
+  const press = nbDrag && !nbDrag.arrow ? nbSnapIndex(nbDrag) : -1;
+  pg.snaps.forEach((s, i) => {
+    const B = nbCardBox(N, i); if(!B) return;
+    postcardMini(g, s, B.x*sx, B.y*sy, B.w*sx, B.h*sy, k, { seed:2.3 + i*1.3, tape:true, rot:press === i ? 0 : NB_TILT[i], press:press === i, shadow:"rgba(70,40,16,0.36)" });
+  });
+  // «листать» — уголком мелка, только туда, где есть вечер
+  const chev = (A, d) => {
+    g.save(); g.scale(sx, sy);
+    nbChalk(g, [[A.x + d*6*u, A.y - 9*u], [A.x - d*5*u, A.y], [A.x + d*6*u, A.y + 9*u]], 3.2*u, NB_H.ink, 0.85);
+    g.restore();
+  };
+  if(nbPage > 0) chev(N.prev, 1);
+  if(nbPage < pages.length - 1) chev(N.next, -1);
 }
 
 // ─────────────────────────── запуск
