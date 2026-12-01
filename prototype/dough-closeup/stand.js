@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-11-23 · в разведённых кусках герой иногда видит фигуру · 103";
+const BUILD = "2026-12-01 · открытка роти: готова сразу, под ней нет кольца-подсказки · 110";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -353,7 +353,7 @@ let dish = null, dishGesture = null;
 // typeof: без evening.js (проверки в Node, ?dev=1) стенд работает как раньше.
 // sheetHidden — стол свободен, шарика на нём нет; fryHold — тава под крышкой, жарка стоит.
 let sheetHidden = false, fryHold = false;
-// panKnock — стук гостя (guest.js, шаг 2 v0): тава с листом вздрагивает на столько пикселей холста; 0 — стоит.
+// panKnock — стук гостя (guest.js, шаг 2 v0): тава с листом подпрыгивает ВВЕРХ на столько пикселей холста (сборка 106; раньше вздрагивала вниз); 0 — стоит.
 let panKnock = 0;
 const eveningOn = ()=> typeof eveningActive==="function" && eveningActive();
 // Жарка как действие (срез 17.09): прижим пальцем, купола и жир — модификаторы тепла по месту.
@@ -983,6 +983,7 @@ function onButter(p,client){
     const near=poly=>pointInFace(poly,c.x,c.y) || poly.some((a,i)=>{const z=poly[(i+1)%poly.length],dx=z.x-a.x,dy=z.y-a.y,
       t=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(a.x+dx*t-c.x,a.y+dy*t-c.y)<=slop;});
     const P=butterPolys(); hit=near(P.base)||near(P.top)||near([P.base[0],P.base[1],P.top[1],P.top[0]])||near([P.base[3],P.base[2],P.top[2],P.top[3]]);
+    if(!hit && oilBottleOn()){ const B=oilBottleBox(); hit=c.x>=B.x-slop && c.x<=B.x+B.w+slop && c.y>=B.y-slop && c.y<=B.y+B.h+slop; }   // сборка 107: бутылочка стоит над этим местом
   } else { const b=butterSpot(); hit=Math.hypot(p.x-b.x,p.y-b.y)<=PAN_R*.11; }
   // Сборка 78: штрих, начатый на куске, — всегда маргарин, даже если под пальцем край листа: раньше
   // касание отдавалось листу, и мазок от куска становился складкой (плейтест 17.11). Кусок рисуется
@@ -2551,6 +2552,7 @@ window.dishShownPose = dishShownPose;
 function drawTray(g,screen,sx){
   const T=trayRect(); if(!T) return;
   const q=[screen({x:T.left,y:T.top}),screen({x:T.right,y:T.top}),screen({x:T.right,y:T.bottom}),screen({x:T.left,y:T.bottom})];
+  if(typeof crayonOn!=="undefined" && crayonOn && typeof Path2D!=="undefined"){ crayonQuad(g,q,CRAYON_PROP.trayPaper); return; }   // сборка 105: бумажный лоток мелком
   g.save(); g.fillStyle=TRAY_PAPER; g.strokeStyle=TRAY_RIM; g.lineWidth=Math.max(1,2*sx); g.lineJoin="round";
   g.beginPath(); q.forEach((p,i)=>i ? g.lineTo(p.x,p.y) : g.moveTo(p.x,p.y)); g.closePath(); g.fill(); g.stroke();
   g.restore();
@@ -3393,14 +3395,32 @@ function* dishFacesSteps(g,faces,screen,H,zk,shadow=true,shift=null,noShadow=nul
     return k===1 ? color : color.map(c=>Math.min(255,c*k));
   };
   const tri=new Float64Array(6);   // экранные три первые точки последней залитой грани — для пятен
+  // Сборка 105: в облике мелками тава почти чёрная, и в швы между гранями (сглаживание края каждой грани)
+  // она просвечивала тёмной сеткой треугольников. Грань теста рисуется на SEAM_PX шире от своего центра —
+  // соседние грани перекрывают шов; цвет, пятна и свет считаются по прежним точкам (tri).
+  // Прозрачность сырого листа при этом дала бы светлую сетку там, где грани перекрылись, поэтому в облике мелками
+  // грань непрозрачна, а «просвет» тавы подмешан в её цвет (seamMix — доля тавы, считает paint): сырой лист
+  // по-прежнему темнее схватившегося.
+  const seamOn=typeof crayonOn!=="undefined" && crayonOn, SEAM_PX=0.7, grown=[], SEAM_TAVA=[47,45,51], SEAM_SHOW=0.35;
+  let seamMix=0;
+  const seamCol=c=>seamMix ? [c[0]+(SEAM_TAVA[0]-c[0])*seamMix,c[1]+(SEAM_TAVA[1]-c[1])*seamMix,c[2]+(SEAM_TAVA[2]-c[2])*seamMix] : c;
   const top=(i,off)=>{
-    const f=faces[i], p=screen(f.points[0],f), y0=p.y-off(0); g.beginPath(); g.moveTo(p.x,y0); tri[0]=p.x; tri[1]=y0;
+    const f=faces[i], p=screen(f.points[0],f), y0=p.y-off(0); tri[0]=p.x; tri[1]=y0;
+    if(seamOn && f.kind==="dough"){
+      const n=f.points.length; let mx=p.x, my=y0; grown.length=0; grown.push(p.x,y0);
+      for(let k=1;k<n;k++){ const q=screen(f.points[k],f), y=q.y-off(k); grown.push(q.x,y); mx+=q.x; my+=y; if(k<3){ tri[k*2]=q.x; tri[k*2+1]=y; } }
+      mx/=n; my/=n; g.beginPath();
+      for(let k=0;k<n;k++){ const dx=grown[2*k]-mx, dy=grown[2*k+1]-my, d=Math.hypot(dx,dy)||1, x=grown[2*k]+dx/d*SEAM_PX, y=grown[2*k+1]+dy/d*SEAM_PX; k ? g.lineTo(x,y) : g.moveTo(x,y); }
+      g.closePath();
+    } else {
+    g.beginPath(); g.moveTo(p.x,y0);
     for(let k=1;k<f.points.length;k++){ const q=screen(f.points[k],f), y=q.y-off(k); g.lineTo(q.x,y); if(k<3){ tri[k*2]=q.x; tri[k*2+1]=y; } }
     g.closePath();
+    }
     if(VC && faces[i].kind==="dough" && faces[i].points.length===3){   // сборка 90: фон по вершинам
       // свет тоже по вершинам (кроме поворота блюда): у кромки склон круче, и свет грани давал осколки
       const o=VC.T.off[i], id=VC.T.id, A=VC.acc, ps=faces[i].points;
-      const c=m=>{ const v=id[o+m]*4, k=VL ? vlight(o+m,ps[m]) : ink; return [Math.min(255,A[v]*k),Math.min(255,A[v+1]*k),Math.min(255,A[v+2]*k)]; };
+      const c=m=>{ const v=id[o+m]*4, k=VL ? vlight(o+m,ps[m]) : ink; return seamCol([Math.min(255,A[v]*k),Math.min(255,A[v+1]*k),Math.min(255,A[v+2]*k)]); };
       g.fillStyle=crustGradientCached(g,faces[i],tri,c(0),c(1),c(2));
     }
     g.fill();
@@ -3461,6 +3481,7 @@ function* dishFacesSteps(g,faces,screen,H,zk,shadow=true,shift=null,noShadow=nul
     g.globalAlpha=f.kind==="filling" ? (f.fill==="egg" ? EGG_WHITE_A : 1)
       : H ? Math.min(.95,.72+doughMM(f.tone)*.3)*doughSet(f)
       : Math.max(.48,Math.min(.92,.48+doughMM(f.tone)*.3));
+    if(seamOn && f.kind==="dough"){ seamMix=(1-g.globalAlpha)*SEAM_SHOW; g.globalAlpha=1; g.fillStyle=rgb(seamCol(tone(f, ink))); } else seamMix=0;
     if(H){ const hs=H.vert(k); top(k,m=>hs[m]*zk); } else top(k,()=>0);
     if(f.kind==="dough" && !(buried && buried[k])) drawCrustSpots(g,f,tri);   // сборка 86, раунд 2: пятна круглые и на таве
   };
@@ -4393,6 +4414,11 @@ function drawBoard(g,sx,sy){
   const B=boardRect(); if(!B) return;
   const P=(x,y)=>({x:prX(x,y)*sx,y:prY(x,y)*sy});
   const a=P(B.x0,B.y0), b=P(B.x1,B.y0), c=P(B.x1,B.y1), d=P(B.x0,B.y1), th=Math.max(2,(d.y-a.y)*.045);
+  if(typeof crayonOn!=="undefined" && crayonOn){   // сборка 105: доска мелком — светлое дерево с волокном, торец темнее
+    crayonQuad(g,[d,c,{x:c.x,y:c.y+th},{x:d.x,y:d.y+th}],CRAYON_PROP.boardEdge);
+    crayonQuad(g,[a,b,c,d],CRAYON_PROP.board,true);
+    return;
+  }
   g.fillStyle="#4a3722"; g.beginPath(); g.moveTo(d.x,d.y); g.lineTo(c.x,c.y); g.lineTo(c.x,c.y+th); g.lineTo(d.x,d.y+th); g.closePath(); g.fill();
   g.fillStyle="#7d6240"; g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x,b.y); g.lineTo(c.x,c.y); g.lineTo(d.x,d.y); g.closePath(); g.fill();
 }
@@ -7269,7 +7295,7 @@ let rawTouch = 0, rawPointer = 0;
 // умерла кнопка «всё равно продолжить» на заглушке поворота: она лежала внутри #stage,
 // а проверка была только на #panel. Заглушки больше нет, но правило остаётся:
 // ЛЮБОЙ новый слой поверх поля добавлять СЮДА, иначе его кнопки не нажмутся.
-function inUI(t){ return !!(t && t.closest && t.closest("#panel, #card, #radioSheet")); }
+function inUI(t){ return !!(t && t.closest && t.closest("#panel, #card, #radioSheet, #postcard")); }
 
 // Список пальцев на поле сверяется с тем, что знает сам браузер (e.touches): палец, чей конец
 // не дошёл до страницы, иначе навсегда оставался бы «вторым» (ломал поворот), а его складка или
@@ -8000,7 +8026,7 @@ function draw(){
 
   if(dish){
     const kn = panKnock && phase==="PAN" && dish.mode==="fold";   // лист на таве вздрагивает вместе с ней
-    if(kn){ g.save(); g.translate(0, panKnock*sy); }
+    if(kn){ g.save(); g.translate(0, -panKnock*sy); }
     drawDish(g,sx,sy);
     if(kn) g.restore();
   }
@@ -8157,7 +8183,7 @@ function draw(){
     }
   }
 
-  if(panKnock){ g.save(); g.translate(0, panKnock*sy); }
+  if(panKnock){ g.save(); g.translate(0, -panKnock*sy); }
   drawCrispSheen(g, sx, sy);
   drawFatFizz(g, sx, sy);
   drawButterBlock(g, sx, sy);
@@ -8178,6 +8204,7 @@ function drawTable(g, sx, sy){   // пикселизация делается н
   // В раме стол и тава уже нарисованы на картинке экрана — свои не рисуем. Но жир, кусочек
   // маргарина и мишень растяжки остаются: это не декорация, а игра (владелица 17.09 о раме).
   if(frameOn){ drawFatAndButter(g, sx, sy); drawPanGlow(g, sx, sy); return drawStretchTarget(g, sx, sy); }
+  if(typeof crayonDrawTable==="function" && crayonDrawTable(g, sx, sy)) return;   // сборка 103: облик мелками (crayon.js)
 
   // Столешница — весь кадр: и рабочая зона, и зона тавы стоят на одном столе.
   // Раньше здесь стояла высота РАБОЧЕЙ зоны; пока зоны делились по ширине, это было
@@ -8193,7 +8220,7 @@ function drawTable(g, sx, sy){   // пикселизация делается н
   }
 
   // Тава (กระทะโรตี): толстая плоская круглая плита, в центре лужица маргарина. Рисуется в координатах стола той же проекцией, что мишень.
-  if(panKnock){ g.save(); g.translate(0, D_(panKnock)); }   // стук гостя: вздрагивает тава, стол стоит
+  if(panKnock){ g.save(); g.translate(0, -D_(panKnock)); }   // стук гостя: вздрагивает тава, стол стоит
   const pcx = R_(prX(panC.x, panC.y)), pcy = D_(prY(panC.x, panC.y));
   const ell = (r, fill, dy)=>{
     g.fillStyle = fill; g.beginPath();
@@ -8228,6 +8255,7 @@ function drawStretchTarget(g, sx, sy){
   if(phase !== "TABLE" || sheetHidden) return;
   const c2 = stepNo===1 ? centerOfSheet() : targetC();   // с шага 2 мишень стоит на столе (targetC)
   g.strokeStyle = "#4a3a24"; g.lineWidth = Math.max(1, R_(2));
+  if(typeof crayonOn !== "undefined" && crayonOn){ g.strokeStyle = "rgba(255,247,222,0.85)"; g.lineWidth = Math.max(1.5, R_(3)); g.lineCap = "round"; }   // сборка 105: пунктир мелом, как в макете H
   g.setLineDash([R_(10), R_(8)]);
   if(stepNo===1){
     g.beginPath();
@@ -8326,7 +8354,36 @@ function drawFatStreak(g,sx,sy){
   g.restore();
 }
 // Кусок маргарина рисуется ПОВЕРХ листа (то, что видно, то и берётся) и убывает с каждым мазком.
+// Сборка 107 (владелица 01.12: «надо убрать кусочек масла. Там льют просто масло… из бутылочки»): в облике мелками
+// вместо бруска маргарина у борта стоит бутылочка масла. Механика та же до числа: то же место (butterSpot), то же
+// касание и тот же мазок (fatMap, хруст, убыль butterLeft — теперь это уровень масла в бутылочке). Пока палец ведёт
+// мазок, бутылочка в руке: наклонена носиком вниз у пальца и льёт струйку. В прежнем облике (?look=old) — брусок.
+function oilBottleOn(){ return typeof crayonOn!=="undefined" && crayonOn && typeof crayonRect==="function" && typeof Path2D!=="undefined"; }
+function oilBottleBox(){                                    // где она стоит, пиксели холста: дно — на месте бруска
+  const b=butterSpot(), x=prX(b.x,b.y), y=prY(b.x,b.y), w=PAN_R*.13, h=PAN_R*.36;
+  return {x:x-w/2, y:y+PAN_R*.035-h, w, h};
+}
+function drawOilBottle(g, sx, sy){
+  const B=oilBottleBox(), w=B.w*sx, h=B.h*sy, held=!!fatGesture;
+  let x=(B.x+B.w/2)*sx, y=B.y*sy, rot=0;                    // x, y — кончик носика; тело уходит от него «вниз» на h
+  if(held){                                                  // в руке: носик чуть выше пальца, тело — вверх и вправо
+    const p=fatGesture.last, fx=prX(p.x,p.y)*sx, fy=prY(p.x,p.y)*sy;
+    x=fx-PAN_R*.02*sx; y=fy-PAN_R*.10*sy; rot=-2.5;
+    g.save(); g.strokeStyle="#e9b63a"; g.lineWidth=Math.max(1.5,PAN_R*.014*sx); g.lineCap="round";
+    g.beginPath(); g.moveTo(x,y); g.lineTo(fx,fy); g.stroke(); g.restore();      // струйка от носика к пальцу
+  }
+  const level=Math.max(0,Math.min(1,(butterLeft-BUTTER_MIN)/(1-BUTTER_MIN)));    // сколько масла видно: 0…1
+  const bodyY=h*.30, bodyH=h-bodyY, oilH=bodyH*(.18+.74*level);
+  g.save(); g.translate(x,y); g.rotate(rot);
+  if(!held){ g.fillStyle="rgba(10,6,2,.28)"; g.beginPath(); g.ellipse(w*.12,h,w*.62,w*.2,0,0,Math.PI*2); g.fill(); }   // тень на борту
+  crayonRect(g,-w/2,bodyY,w,bodyH,"#f3ead2");                                   // мягкий прозрачный пластик
+  crayonRect(g,-w/2+w*.1,h-oilH-w*.06,w*.8,oilH,"#e9b63a");                     // масло
+  crayonRect(g,-w*.34,h*.17,w*.68,h*.14,"#c8432f");                             // красная крышка
+  crayonRect(g,-w*.13,0,w*.26,h*.19,"#c8432f");                                 // носик
+  g.restore();
+}
 function drawButterBlock(g, sx, sy){
+  if(oilBottleOn()){ if(!(typeof EVE!=="undefined" && EVE.lid && !eveDev)) drawOilBottle(g, sx, sy); return; }   // под крышкой бутылочку убирают: она выше крышки и торчала бы из-за неё
   const P=(x,y)=>({x:prX(x,y)*sx,y:prY(x,y)*sy});
   const b=butterSpot(), tx=-Math.sin(b.a), ty=Math.cos(b.a), nx=Math.cos(b.a), ny=Math.sin(b.a);
   const left=Math.sqrt(butterLeft), L=PAN_R*.09*left, W=PAN_R*.06*left, H=PAN_R*.035*TILT*butterLeft;
@@ -8475,6 +8532,7 @@ function loopBody(now){
     if (typeof eveningUpdate === "function") eveningUpdate(dt);
     draw();
     if (typeof drizzleDraw === "function") drizzleDraw(ctx);
+    if (typeof crayonOver === "function") crayonOver(ctx);   // сборка 103: зубец бумаги поверх кадра
   }catch(err){
     // Раньше единственное исключение в кадре останавливало игру насмерть:
     // requestAnimationFrame больше не вызывался, и экран замирал.

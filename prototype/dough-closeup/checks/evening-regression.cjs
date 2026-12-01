@@ -165,10 +165,15 @@ test('V1', 'fresh start: lamp unlit, the table is silent, the stand panel is hid
   assert.equal(h.run('sheetHidden'), true, 'no dough on the table');
   assert.equal(h.run('eveningLive()'), '', 'no words before the lamp');
   const S = h.spots(), n0 = h.run('gestures.length');
-  for (const p of [S.work, S.bowl, S.pan, S.counter]) { drive(h, line(p, { x: p.x + 60, y: p.y - 40 }, { v: 600 })); tap(h, p); }
+  // build 105: the bowl is no longer silent before the lamp — touching it starts the evening too (one-handed play,
+  // decision 23.11); the rest of the table stays silent
+  for (const p of [S.work, S.pan, S.counter]) { drive(h, line(p, { x: p.x + 60, y: p.y - 40 }, { v: 600 })); tap(h, p); }
   assert.equal(h.run('action.state'), 'RESTING');
   assert.equal(h.run('gestures.length'), n0, 'no gesture is recorded before the lamp');
   assert.deepEqual(h.eve(), { v: 1, lamp: false, ballsLeft: 3, rotiDone: 0, lid: false, over: false, ball: false });
+  { const b = evening(); tap(b, b.spots().bowl);
+    assert.equal(b.eve().lamp, true, 'a touch on the bowl lights the lamp'); assert.equal(b.eve().ball, true); assert.equal(b.eve().ballsLeft, 2);
+    assert.deepEqual(b.events(), ['lamp', 'ball'], 'the bowl starts the evening exactly like the lamp'); }
   h.tick(3, 1 / 60, true); assert.equal(h.run('loopErrs'), 0, 'frames draw without errors');
   const d = evening({ search: '?dev=1' });
   assert.equal(d.nodes.get('panel').hidden, false, 'panel visible with ?dev=1');
@@ -177,7 +182,7 @@ test('V1', 'fresh start: lamp unlit, the table is silent, the stand panel is hid
   const c = d.J('__harness.toClient(centerOfSheet().x,centerOfSheet().y)');
   d.touch('start', 't1', c.x, c.y); assert.equal(d.run('action.state'), 'ARMED', 'the stand answers touches in the stand mode'); d.touch('end', 't1', c.x, c.y);
   d.tick(3, 1 / 60, true); assert.equal(d.run('loopErrs'), 0);
-  return { summary: `panel hidden=${h.nodes.get('panel').hidden}, ?dev=1 hidden=${d.nodes.get('panel').hidden}; 8 touches before the lamp → 0 gestures` };
+  return { summary: `panel hidden=${h.nodes.get('panel').hidden}, ?dev=1 hidden=${d.nodes.get('panel').hidden}; 6 touches before the lamp → 0 gestures; the bowl lights the lamp` };
 });
 
 test('V2', 'lamp → ball 1 on the table, 2 in the bowl; the bowl is silent mid-roti', () => {
@@ -400,8 +405,9 @@ test('V9', 'the unlit lamp swings by itself every 5 s and at any touch in the da
   assert.equal(h.run('eveningLive("")'), '', 'no words'); assert.equal(h.eve().lamp, false);
   // a touch in the dark, anywhere but the lamp: a bigger swing at once
   h.frames(60 * 2); assert.equal(h.spots().swing, 0, 'it hangs still between the swings');
-  let tapPeak = 0; const n1 = h.spots().swings; tap(h, h.spots().bowl);
-  assert.equal(h.spots().swings, n1 + 1, 'the bowl in the dark swings the lamp'); assert.equal(h.eve().lamp, false);
+  // build 105: the bowl starts the evening now, so the swing is checked on the empty table instead
+  let tapPeak = 0; const n1 = h.spots().swings; tap(h, h.spots().work);
+  assert.equal(h.spots().swings, n1 + 1, 'the table in the dark swings the lamp'); assert.equal(h.eve().lamp, false);
   for (let f = 0; f < 60; f++) { h.frames(1); tapPeak = Math.max(tapPeak, Math.abs(h.spots().swing)); }
   assert.ok(tapPeak > peak * 1.5, `the touch swings it harder than it swings itself (${tapPeak.toFixed(3)} > ${peak.toFixed(3)})`);
   const n2 = h.spots().swings; tap(h, h.spots().pan); assert.equal(h.spots().swings, n2 + 1, 'the tava too');

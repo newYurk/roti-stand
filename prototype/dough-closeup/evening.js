@@ -204,7 +204,8 @@ function eveGeo(){
   const lamp = { x:W - 46*u, y:A*0.34, s:ls, hit:Math.max(36*u, ls*1.9) };
   const radio = { x0:counter.x0 + 8*u, y1:counter.y0 + 3*u, w:40*u, h:24*u };
   radio.y0 = radio.y1 - radio.h; radio.x = radio.x0 + radio.w/2; radio.y = radio.y0 + radio.h/2; radio.hit = 32*u;
-  const bowl = { x:work.x, y:H - 40*u, rx:62*u, ry:24*u };
+  // сборка 105: миска на 24 px выше — нижний её край попадал в полосу «домой» айфона (нижние 34 pt)
+  const bowl = { x:work.x, y:H - 64*u, rx:62*u, ry:24*u };
   const lidR = PAN_R*1.08;                              // крышка закрывает плиту с бортом: ни лист, ни маргарин из-под неё не торчат
   const lump = { x:work.x, y:work.y, r:34*u };
   return { W, H, u, pan, work, A, sky, counter, lamp, radio, bowl, lidR, lump };
@@ -245,16 +246,20 @@ function eveningDown(id, cx, cy, t){
   if(!eveWake) eveWakeSync();                              // вернулась после долгого простоя — экран снова держится
   const sheet = eveEl("radioSheet");
   if(sheet && !sheet.hidden) return true;
+  if(typeof postcardOpen === "function" && postcardOpen()) return true;             // карточка роти открыта (postcard.js): тележка молчит
   if(typeof notebookDown === "function" && notebookDown(id, cx, cy)) return true;   // тетрадь: открыта — забирает всё; закрыта — своё место рядом с радио
   const G = eveGeo(), p = evePt(cx, cy);
   if(Math.hypot(p.x - G.radio.x, p.y - G.radio.y) <= G.radio.hit){ eveRadio(true); return true; }
   if(typeof shelfDown === "function" && shelfDown(id, cx, cy)) return true;         // банка на полке (shelf.js)
   if(EVE.over){
+    if(typeof postcardDown === "function" && postcardDown(id, cx, cy)) return true; // ночной кадр: тап по снимку — карточка роти (postcard.js)
     if(eveInEllipse(p, G.lump, G.lump.r*1.5, G.lump.r*1.5)) eveNewEvening("lump");
     return true;
   }
   if(!EVE.lamp){                                           // до лампы стол на жесты не отвечает
-    if(Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit) eveLight();
+    // сборка 105: вечер начинает и касание миски с тестом — она под большим пальцем, а лампа в верхнем углу
+    // (решение 23.11: экран стоя, одной рукой; в верхних углах ничего важного). Лампа работает как раньше.
+    if(Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit || eveInEllipse(p, G.bowl, G.bowl.rx*1.15, G.bowl.ry*1.6)) eveLight();
     else eveSwingStart(EVE_SWING_TAP);                     // тап в темноте: лампа качнулась — «начни с меня»
     return true;
   }
@@ -279,6 +284,7 @@ function eveningMove(id, cx, cy, t){
 }
 function eveningUp(id, cx, cy, t, cancel){
   if(typeof notebookUp === "function" && notebookUp(id, cx, cy, cancel)) return true;
+  if(typeof postcardUp === "function" && postcardUp(id, cx, cy, cancel)) return true;
   if(typeof shelfUp === "function" && shelfUp(id, cx, cy, cancel)) return true;
   if(!eveDrag || eveDrag.id !== id) return false;
   if(Number.isFinite(cx) && Number.isFinite(cy)){ const p = evePt(cx, cy); eveDrag.x = p.x + eveDrag.dx; eveDrag.y = p.y + eveDrag.dy; }
@@ -344,6 +350,41 @@ function eveningLive(cur){
   return null;
 }
 
+// ─────────────────────────── «тронь здесь» без слов (сборка 105)
+// Кольцо мелком, как в макете H: показывает, чего ждёт тележка, когда игрок стоит дольше EVE_RING_MS.
+// Лампа не горит — кольцо у миски (с неё вечер и начинается); стол свободен — миска; шарики кончились —
+// крышка и стрелка к таве; вечер окончен — ком теста (следующий вечер). Во время жеста и в тетради кольца нет.
+const EVE_RING_MS = 2500;
+function eveRingAt(G){
+  if(eveDev || eveDrag || (typeof notebookOpen === "function" && notebookOpen()) || (typeof postcardOpen === "function" && postcardOpen())) return null;   // сборка 110: и под открыткой роти кольца нет
+  const sheet = eveEl("radioSheet"); if(sheet && !sheet.hidden) return null;
+  if(performance.now() - eveIdleAt < EVE_RING_MS) return null;
+  const B = G.bowl, bowl = { x:B.x, y:B.y, rx:B.rx*1.22, ry:B.ry*1.75 };
+  if(EVE.over) return { x:G.lump.x, y:G.lump.y, rx:G.lump.r*1.55, ry:G.lump.r*1.3 };
+  if(!EVE.lamp) return bowl;
+  if(EVE.lid || EVE.ball) return null;
+  if(EVE.ballsLeft > 0) return bowl;
+  const lid = eveLidAt(G);
+  return lid ? { x:lid.x, y:lid.y, rx:G.lidR*0.34, ry:G.lidR*TILT*0.34, to:{ x:G.pan.x, y:G.pan.y + PAN_R*TILT*0.55 } } : null;
+}
+function eveRingDraw(g, sx, sy, R, u){
+  const t = performance.now()/1000, k = 1 + 0.045*Math.sin(t*2.2), n = 48;
+  g.save(); g.strokeStyle = "#fff6dc"; g.lineCap = "round"; g.lineJoin = "round";
+  g.lineWidth = Math.max(1.5, 2.6*u*sx); g.globalAlpha = 0.6 + 0.3*Math.sin(t*2.2);
+  g.beginPath();
+  for(let i=0;i<=n;i++){
+    const a = i/n*Math.PI*2, w = k*(1 + 0.03*Math.sin(a*5 + 1.3)), x = (R.x + Math.cos(a)*R.rx*w)*sx, y = (R.y + Math.sin(a)*R.ry*w)*sy;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke();
+  if(R.to){                                                // стрелка: куда нести
+    const x0 = R.x*sx, y0 = (R.y - R.ry*1.5)*sy, x1 = R.to.x*sx, y1 = R.to.y*sy, h = 9*u*sx;
+    g.setLineDash([6*u*sx, 7*u*sx]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1 + h); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.moveTo(x1 - h*0.8, y1 + h*1.1); g.lineTo(x1, y1); g.lineTo(x1 + h*0.8, y1 + h*1.1); g.stroke();
+  }
+  g.restore();
+}
+
 // ─────────────────────────── кадр
 function eveningUpdate(dt){
   if(eveDev) return;
@@ -358,9 +399,11 @@ function eveningUpdate(dt){
 }
 // Нарезанный роти на лотке стойки: квадрат полушириной hw и полувысотой hh (наклон стола), резы — по третям.
 function eveCounterRoti(g, sx, sy, x, y, hw, hh, u){
-  g.fillStyle = "#8a6232"; g.fillRect((x - hw)*sx, (y - hh + Math.max(.5, u))*sy, 2*hw*sx, 2*hh*sy);   // кромка снизу
-  g.fillStyle = "#c9a15a"; g.fillRect((x - hw)*sx, (y - hh)*sy, 2*hw*sx, 2*hh*sy);
-  g.strokeStyle = "rgba(92,60,28,.7)"; g.lineWidth = Math.max(1, 0.8*u*sx); g.beginPath();
+  const K = (key, old) => typeof crayonCol === "function" ? crayonCol(key, old) : old;   // сборка 104: мелком — цвета макета H
+  g.fillStyle = K("rotiEdge", "#8a6232"); g.fillRect((x - hw)*sx, (y - hh + Math.max(.5, u))*sy, 2*hw*sx, 2*hh*sy);   // кромка снизу
+  if(typeof crayonOn !== "undefined" && crayonOn) crayonRect(g, (x - hw)*sx, (y - hh)*sy, 2*hw*sx, 2*hh*sy, K("roti", "#c9a15a"));
+  else { g.fillStyle = "#c9a15a"; g.fillRect((x - hw)*sx, (y - hh)*sy, 2*hw*sx, 2*hh*sy); }
+  g.strokeStyle = K("rotiCut", "rgba(92,60,28,.7)"); g.lineWidth = Math.max(1, 0.8*u*sx); g.beginPath();
   for(const k of [-1/3, 1/3]){
     g.moveTo((x + k*2*hw)*sx, (y - hh)*sy); g.lineTo((x + k*2*hw)*sx, (y + hh)*sy);
     g.moveTo((x - hw)*sx, (y + k*2*hh)*sy); g.lineTo((x + hw)*sx, (y + k*2*hh)*sy);
@@ -370,39 +413,50 @@ function eveCounterRoti(g, sx, sy, x, y, hw, hh, u){
 function eveningDraw(g, sx, sy, layer){
   if(eveDev) return;
   const G = eveGeo(), u = G.u;
-  const ell = (c, rx, ry, fill) => { g.fillStyle = fill; g.beginPath(); g.ellipse(c.x*sx, c.y*sy, Math.max(.5, rx*sx), Math.max(.5, ry*sy), 0, 0, Math.PI*2); g.fill(); };
-  const box = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x*sx, y*sy, w*sx, h*sy); };
+  // сборка 104: в облике мелками овалы и прямоугольники — с рваным краем, штрихом и контуром (crayon.js), цвета — K()
+  const CR = typeof crayonOn !== "undefined" && crayonOn;
+  const K = (key, old) => typeof crayonCol === "function" ? crayonCol(key, old) : old;
+  const ell = (c, rx, ry, fill) => { if(CR){ crayonBlob(g, c.x*sx, c.y*sy, Math.max(.5, rx*sx), Math.max(.5, ry*sy), fill); return; } g.fillStyle = fill; g.beginPath(); g.ellipse(c.x*sx, c.y*sy, Math.max(.5, rx*sx), Math.max(.5, ry*sy), 0, 0, Math.PI*2); g.fill(); };
+  const box = (x, y, w, h, fill, grain) => { if(CR){ crayonRect(g, x*sx, y*sy, w*sx, h*sy, fill, grain); return; } g.fillStyle = fill; g.fillRect(x*sx, y*sy, w*sx, h*sy); };
   if(layer === 0){
     // небо темнеет с каждым готовым роти; ночь — когда вечер окончен
-    box(0, G.sky.y0, G.W, G.sky.y1 - G.sky.y0, EVE_SKY[EVE.over ? 3 : Math.min(3, EVE.rotiDone)]);
+    // сборка 103: в облике мелками небо и место — картинка макета H для настоящего часа (crayon.js)
+    if(!(typeof crayonDrawSky === "function" && crayonDrawSky(g, sx, sy, G)))
+      box(0, G.sky.y0, G.W, G.sky.y1 - G.sky.y0, EVE_SKY[EVE.over ? 3 : Math.min(3, EVE.rotiDone)]);
     if(typeof guestDraw === "function") guestDraw(g, sx, sy, G);   // гость за стойкой и полка с подарками — стойка ляжет поверх
     // стойка и готовые роти на ней
     const C = G.counter;
-    box(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0, "#3a2c1e");
-    box(C.x0, C.y0, C.x1 - C.x0, Math.max(1, 2*u), "#4a3a24");
+    const CC = typeof crayonCounter === "function" ? crayonCounter() : null;   // сборка 103: тик мелком
+    box(C.x0, C.y0, C.x1 - C.x0, C.y1 - C.y0, CC ? CC[0] : "#3a2c1e", true);
+    box(C.x0, C.y0, C.x1 - C.x0, Math.max(1, 2*u), CC ? CC[1] : "#4a3a24");
     box(C.x0, C.y1 - Math.max(1, 2*u), C.x1 - C.x0, Math.max(1, 2*u), "#1d150e");
     const cm = { x:(C.x0 + C.x1)/2, y:(C.y0 + C.y1)/2 }, ry = Math.min(11*u, (C.y1 - C.y0)*0.32);
     const onCounter = EVE.rotiDone - (typeof guestTook === "function" ? guestTook() : 0) - (typeof nightTook === "function" ? nightTook() : 0);   // отданные гостю и псу на стойке не лежат
     // сборка 85: роти уходит на стойку в бумажном лотке — лоток под ним
     // сборка 91 (ревью 18.11, п. 4): роти на лотке квадратный, как весь вечер (был круглой лепёшкой), и нарезан
     // 2+2, как его подали: квадрат в наклоне стола, тонкие линии резов, тонкая тёмная кромка снизу
+    // сборка 105: в облике мелками на стойке лежит снимок ТВОЕГО роти (тот же, что в тетради: с его жаркой и
+    // сгущёнкой), а не одинаковый значок — значок был золотым, а настоящий роти на доске бледнее
+    const mine = CR && typeof notebookEvening === "function" && typeof nbPic === "function" ? notebookEvening().filter(s => s.to === "counter") : [];
     for(let i=0;i<onCounter;i++){
       const x = cm.x + (i - 1)*66*u;
-      box(x - 30*u, cm.y - ry*1.25, 60*u, ry*2.5, "#e8dcc2");
-      eveCounterRoti(g, sx, sy, x, cm.y, 21*u, Math.min(ry*0.95, 21*u*TILT*1.6), u);
+      box(x - 30*u, cm.y - ry*1.25, 60*u, ry*2.5, K("tray", "#e8dcc2"));
+      const im = mine[i] && mine[i].img ? nbPic(mine[i].img) : null;
+      if(im && im.width){ const c = im.width*0.08, hw = 26*u, hh = ry*1.08; g.drawImage(im, c, c, im.width - 2*c, im.height - 2*c, (x - hw)*sx, (cm.y - hh)*sy, 2*hw*sx, 2*hh*sy); }
+      else eveCounterRoti(g, sx, sy, x, cm.y, 21*u, Math.min(ry*0.95, 21*u*TILT*1.6), u);
     }
     // радио
     const R = G.radio;
-    box(R.x0 + R.w*0.78, R.y0 - 9*u, Math.max(1, 1.5*u), 9*u, "#8b7f6e");
-    box(R.x0, R.y0, R.w, R.h, "#4b4338");
-    ell({ x:R.x0 + R.w*0.30, y:R.y }, R.h*0.30, R.h*0.30, "#2a2622");
-    box(R.x0 + R.w*0.58, R.y0 + R.h*0.30, R.w*0.30, R.h*0.16, "#d98b3a");
+    box(R.x0 + R.w*0.78, R.y0 - 9*u, Math.max(1, 1.5*u), 9*u, K("radioAnt", "#8b7f6e"));
+    box(R.x0, R.y0, R.w, R.h, K("radio", "#4b4338"));
+    ell({ x:R.x0 + R.w*0.30, y:R.y }, R.h*0.30, R.h*0.30, K("radioSpk", "#2a2622"));
+    box(R.x0 + R.w*0.58, R.y0 + R.h*0.30, R.w*0.30, R.h*0.16, K("radioDial", "#d98b3a"));
     if(typeof notebookDrawItem === "function") notebookDrawItem(g, sx, sy, G);   // тетрадь рядом с радио
     // миска: сколько шариков осталось
     const B = G.bowl;
-    ell(B, B.rx, B.ry, "#8b7f6e");
-    ell({ x:B.x, y:B.y - 2*u }, B.rx*0.88, B.ry*0.80, "#1d150e");
-    for(let i=0;i<EVE.ballsLeft;i++) ell({ x:B.x + (i - 1)*30*u, y:B.y - 4*u }, 13*u, 12*u, "#f0e0b0");
+    ell(B, B.rx, B.ry, K("bowlRim", "#8b7f6e"));
+    ell({ x:B.x, y:B.y - 2*u }, B.rx*0.88, B.ry*0.80, K("bowlIn", "#1d150e"));
+    for(let i=0;i<EVE.ballsLeft;i++) ell({ x:B.x + (i - 1)*30*u, y:B.y - 4*u }, 13*u, 12*u, K("ball", "#f0e0b0"));
     if(typeof nightDrawUnder === "function") nightDrawUnder(g, sx, sy, G);   // пёс под тележкой, слева от миски
     return;
   }
@@ -411,27 +465,30 @@ function eveningDraw(g, sx, sy, layer){
   // крышка: дома на столе (конец вечера), в руке или на таве
   const lid = eveLidAt(G);
   if(lid){
-    ell(lid, G.lidR, G.lidR*TILT, "#2a2622");
-    ell(lid, G.lidR*0.94, G.lidR*TILT*0.94, "#5d564b");
-    ell({ x:lid.x, y:lid.y - G.lidR*TILT*0.06 }, G.lidR*0.13, G.lidR*TILT*0.13, "#2a2622");
+    ell(lid, G.lidR, G.lidR*TILT, K("lidRim", "#2a2622"));
+    ell(lid, G.lidR*0.94, G.lidR*TILT*0.94, K("lidTop", "#5d564b"));
+    ell({ x:lid.x, y:lid.y - G.lidR*TILT*0.06 }, G.lidR*0.13, G.lidR*TILT*0.13, K("lidKnob", "#2a2622"));
   }
   // вечер окончен: ком теста на столе — касание начинает следующий вечер. Сборка 94: ком лежит под сумерками
   // вместе со столом (ревью 18.11, п. 6) — яркий шарик при пустой миске читался недоделанным действием.
-  if(EVE.over) ell(G.lump, G.lump.r, G.lump.r*0.8, "#f0e0b0");
+  if(EVE.over) ell(G.lump, G.lump.r, G.lump.r*0.8, K("lump", "#f0e0b0"));
   // лампа не горит — тележка в сумерках: один плоский тёмный слой, без градиента
-  if(!EVE.lamp) box(0, G.sky.y1, G.W, G.H - G.sky.y1, "rgba(8,6,10,0.55)");
+  // сборка 103: в облике мелками сумерки зависят от часа — днём лампа почти не нужна, ночью без неё темно
+  // сборка 105: в облике мелками сумерки ложатся на весь кадр — раньше они начинались с ровной линии посреди неба
+  if(!EVE.lamp) box(0, CR ? 0 : G.sky.y1, G.W, G.H - (CR ? 0 : G.sky.y1), `rgba(8,6,10,${typeof crayonDim === "function" ? crayonDim() : 0.55})`);
   // лампа над тележкой
   const L = G.lamp, s = L.s, swing = eveLampAngle();
   g.save();
   if(swing){ g.translate(L.x*sx, 0); g.rotate(swing); g.translate(-L.x*sx, 0); }   // качается на шнуре, вокруг точки подвеса
-  box(L.x - Math.max(.5, 0.75*u), 0, Math.max(1, 1.5*u), L.y - s, EVE.lamp ? "#1d150e" : "#4b4338");   // негорящая: шнур виден на тёмном небе
-  g.fillStyle = EVE.lamp ? "#d98b3a" : "#3a342d";
+  box(L.x - Math.max(.5, 0.75*u), 0, Math.max(1, 1.5*u), L.y - s, EVE.lamp ? K("cordOn", "#1d150e") : K("cordOff", "#4b4338"));   // негорящая: шнур виден на тёмном небе
+  g.fillStyle = EVE.lamp ? K("lampOn", "#d98b3a") : K("lampOff", "#3a342d");
   g.beginPath();
   g.moveTo((L.x - s*0.45)*sx, (L.y - s)*sy); g.lineTo((L.x + s*0.45)*sx, (L.y - s)*sy);
   g.lineTo((L.x + s*1.15)*sx, (L.y + s*0.15)*sy); g.lineTo((L.x - s*1.15)*sx, (L.y + s*0.15)*sy);
   g.closePath(); g.fill();
-  ell({ x:L.x, y:L.y + s*0.42 }, s*0.5, s*0.5, EVE.lamp ? "#f0c674" : "#4b4338");
+  ell({ x:L.x, y:L.y + s*0.42 }, s*0.5, s*0.5, EVE.lamp ? K("bulbOn", "#f0c674") : K("bulbOff", "#4b4338"));
   g.restore();
+  { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
   if(typeof nightDraw === "function") nightDraw(g, sx, sy, G);         // ночной кадр: снимки вечера над стойкой
   if(typeof notebookDraw === "function") notebookDraw(g, sx, sy, G);   // открытая тетрадь — поверх всей сцены
 }

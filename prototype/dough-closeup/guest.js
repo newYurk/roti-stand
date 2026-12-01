@@ -18,7 +18,7 @@
    она поворачивает голову вслед (guestWatch). Рука и взгляд нарисованы кодом поверх любой картинки.
    Сборка 89 (спека docs/som-points-batch-spec.md): стук — не у борта, а у САМОГО БЛЕДНОГО места края роти
    (guestPaleEdge: по контуру конверта, цвет видимой стороны верхнего слоя; не перевёрнут — край, ближний к
-   ней), и рука видна при любой картинке; раунд 2: рука короткая, с её стороны (guestArmPose) — палец
+   ней), и рука видна при любой картинке; раунд 2: рука короткая, с её стороны — палец (сборка 106: руки нет вовсе, см. «Стук на кадре» ниже)
    направлен в это место и тычет на ударах, метки — в самом месте на роти. Роти с
    сырой видимой стороной сняли на стол — короткое «нет» (два качания за GUEST_NO_S) и взгляд на таву
    (guestSeesRemoval, событие «no»), раз на каждый такой съём.
@@ -34,8 +34,12 @@ const GUEST_ARRIVE_S = 8, GUEST_ARRIVE_COOK = 0.08;    // 8 с жарки или
 const GUEST_KNOCK_WAIT = 1.5, GUEST_KNOCK_S = 1.2, GUEST_HINT_S = 0.8, GUEST_ANSWER_S = 2.5;
 // Пороги хруста и ступеней — в stand.js (FRY_STEPS, FRY_CRISP, fryVerdict): у строки стенда и у неё они одни.
 const GUEST_SHAKE_HEAD_S = 1.1;                        // качает головой: картинка 1, голова два раза в стороны
-const GUEST_SHAKE = [[0.10, 0.22], [0.40, 0.52]];      // два вздрагивания тавы, секунды от начала стука
-const GUEST_SHAKE_PX = 2;
+// Сборка 106 (слова владелицы 01.12: «только стук… тук-тук-тук, лицо сердитое… или где готовит роти — подпрыгивает»):
+// стук — три подскока тавы с роти ВВЕРХ на 6 px (было два вздрагивания вниз на 2 px — на телефоне их не видно),
+// руку к таве она больше не тянет и не наклоняется; на картинке стука — сердитые брови (guestKnockImage).
+const GUEST_SHAKE = [[0.08, 0.19], [0.33, 0.44], [0.58, 0.69]];   // три подскока, секунды от начала стука (подсказка 0,8 с вмещает все три)
+const GUEST_SHAKE_PX = 6;
+const GUEST_BOB_PX = 3;                                // её картинка на каждом «тук» опускается на столько: стучит кулак
 // Повтор стука, пока видимая сторона роти не дошла до её «хруста» (guestWantsFlip). Сборка 95 (ревью 18.11, п. 2):
 // было 8 с со сложенными руками между стуками — на кадре она «успокаивалась» при сыром верхе. Теперь между стуками
 // она не садится: наклонена, кулак лежит на краю стойки, взгляд на роти (guestUrging), стук — каждые 3,5 с.
@@ -70,10 +74,9 @@ if(typeof Image !== "undefined"){
   first.onload = () => { for(const f of GUEST_FILES.slice(1)){ const im = new Image(); im.src = f; gImgs.push(im); } };
   first.src = GUEST_FILES[0]; gImgs.push(first);
 }
-// Картинка 2 со взглядом на роти (сборка 95, ревью 18.11, п. 2): на som-2 она смотрит на игрока. Голова берётся
-// с картинки 1 (глаза вниз, на таву), плечи и стучащая рука — с картинки 2; шов на шее размыт (GUEST_HEAD_SEAM,
-// доли высоты). Собирается один раз, когда обе картинки загружены; без document (проверки в Node) — som-2 как есть.
-const GUEST_HEAD_SEAM = [0.54, 0.62];
+// Картинка стука (сборка 106): som-2 как есть — глаза открыты, смотрит на игрока — и поверх дуг бровей сердитые
+// брови (сборки 95–105 ставили сюда голову картинки 1 с опущенным взглядом). Собирается один раз, когда картинки
+// загружены; без document (проверки в Node) — som-2 как есть.
 let gKnockImg = null;
 function guestKnockImage(){
   if(gKnockImg) return gKnockImg;
@@ -81,12 +84,19 @@ function guestKnockImage(){
   if(typeof document === "undefined" || !document.createElement) return b;
   try{
     const w = b.naturalWidth, h = b.naturalHeight, mk = () => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
-    const head = mk(), hg = head.getContext("2d"), out = mk(), og = out.getContext("2d");
-    if(!hg || !og) return b;
-    hg.drawImage(a, 0, 0, w, h); hg.globalCompositeOperation = "destination-in";
-    const gr = hg.createLinearGradient(0, GUEST_HEAD_SEAM[0]*h, 0, GUEST_HEAD_SEAM[1]*h);
-    gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(1, "rgba(0,0,0,0)"); hg.fillStyle = gr; hg.fillRect(0, 0, w, h);
-    og.drawImage(b, 0, 0); og.drawImage(head, 0, 0);
+    const out = mk(), og = out.getContext("2d");
+    if(!og) return b;
+    // сборка 106: голова — своя, с картинки 2 (глаза открыты, смотрит на игрока; сборки 95–105 ставили сюда голову
+    // картинки 1 с опущенным взглядом), а поверх дуг бровей — сердитые: внутренние концы вниз, к переносице.
+    og.drawImage(b, 0, 0);
+    const k = w/660, P = (x, y) => [x*k, y*k], poly = (pts, fill) => { og.fillStyle = fill; og.beginPath(); pts.forEach((p, i) => i ? og.lineTo(...P(...p)) : og.moveTo(...P(...p))); og.closePath(); og.fill(); };
+    for(const m of [1, -1]){                                   // левая бровь и её зеркало (середина лица — x 331,5 на картинке 660×600)
+      const X = x => 331.5 + m*(x - 331.5);
+      poly([[X(236), 222], [X(312), 222], [X(312), 248], [X(236), 248]], "#cf925c");          // кожа поверх прежней дуги
+      poly([[X(240), 224], [X(310), 240], [X(305), 253], [X(243), 235]], "#3a241c");          // сердитая бровь
+      og.strokeStyle = "#a86f42"; og.lineWidth = 2.5*k; og.lineCap = "round";                  // складка у переносицы
+      og.beginPath(); og.moveTo(...P(X(322), 236)); og.lineTo(...P(X(324), 251)); og.stroke();
+    }
     out.naturalWidth = w; out.naturalHeight = h;
     return gKnockImg = out;
   }catch(e){ return b; }
@@ -370,7 +380,8 @@ function guestKnockAt(G, S){
   return { hand:{ x:hx, y:S.zone.y1 - 6*G.u }, rim, at:pale ? { x:pale.x, y:pale.y } : rim, pale, hit, marks };
 }
 // Наклон, доля высоты рамки: стучит — наклонилась к таве; смотрит вслед роти прямо под собой — тоже (поза).
-function guestLean(){ return (guestPic() === 2 ? GUEST_LEAN : 0) + (gWatchDir === 0 ? GUEST_LEAN*guestWatchK() : 0); }
+function guestLean(){ return gWatchDir === 0 ? GUEST_LEAN*guestWatchK() : 0; }   // сборка 106: на стук она больше не наклоняется
+function guestHit(){ return gKnock > 0 && GUEST_SHAKE.some(([a, b]) => gKnockAge >= a && gKnockAge < b); }
 function guestKnocking(){ return GST.here && (gKnock > 0 || guestUrging()) && !EVE.lid && gAnswer <= 0; }
 function guestPic(){
   if(!GST.here) return 0;
@@ -412,10 +423,9 @@ function guestSpots(){
   return { here:GST.here, pic:guestPic(), sat:gSat, low:guestLow(), sit:S.sit*ky, pictures:guestPictures(),
     som:c(S.x0 + S.w/2, S.y0 + S.h*0.6), slot:{ ...c(S.x0, S.y0), w:S.w*k, h:S.h*ky },
     zone:{ x0:r.left + S.zone.x0*k, x1:r.left + S.zone.x1*k, y1:r.top + S.zone.y1*ky },
-    shelf:c(F.x0 + F.w/2, F.y), shelfTop:r.top + (F.y - 23*G.u)*ky, gifts:GST.gifts.slice(), knock:panKnock*ky, head:+guestHeadTurn().toFixed(3),
+    shelf:c(F.x0 + F.w/2, F.y), shelfTop:r.top + (F.y - 23*G.u)*ky, gifts:GST.gifts.slice(), knock:panKnock*ky, bob:+((guestPic() === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0)*ky).toFixed(2), head:+guestHeadTurn().toFixed(3),
     gaze:(g => ({ x:+g.x.toFixed(3), y:+g.y.toFixed(3) }))(guestGaze(G, S)), lean:+(guestLean()*S.h*ky).toFixed(2), watch:+guestWatchK().toFixed(3), watchDir:gWatchDir,
     arm:guestKnocking() ? (K => ({ rim:c(K.rim.x, K.rim.y), at:c(K.at.x, K.at.y), hit:K.hit, marks:K.marks,
-      ...(A => ({ root:c(A.root.x, A.root.y), tip:c(A.tip.x, A.tip.y), edge:c(A.edge.x, A.edge.y), reach:+(A.reach*ky).toFixed(1), full:+(A.full*ky).toFixed(1), head:+(A.head*ky).toFixed(1) }))(guestArmPose(G, S, K)),
       pale:K.pale ? { cook:+K.pale.cook.toFixed(3), low:+K.pale.low.toFixed(3), edge:K.pale.samples.map(q => ({ ...c(q.x, q.y), cook:+q.cook.toFixed(3), src:q.src, side:q.side })) } : null }))(guestKnockAt(G, S)) : null,
     again:+gAgain.toFixed(2), noLook:+gNoLook.toFixed(2), urging:guestUrging(), counterTop:r.top + G.counter.y0*ky };
 }
@@ -440,7 +450,7 @@ function guestFigure(g, sx, sy, G){
   g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
   if(guestPictures()){
     const im = pic === 2 ? guestKnockImage() : gImgs[pic - 1], k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
-    const turn = guestHeadTurn(), x0 = S.x0 + (S.w - w)/2, y0 = S.y0 + S.h - h + dy;
+    const turn = guestHeadTurn(), x0 = S.x0 + (S.w - w)/2, y0 = S.y0 + S.h - h + dy + (pic === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0);
     if(gHead > 0) guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn);   // «нет»: качается голова, плечи стоят
     else {                                                 // вслед роти на стойке: картинка чуть сжимается и уходит в сторону
       const w2 = w*(1 - 0.07*Math.abs(turn));
@@ -471,60 +481,17 @@ function guestPicRect(G, S, pic){
   const im = gImgs[pic - 1], k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
   return { x:S.x0 + (S.w - w)/2, y:S.y0 + S.h - h + dy, w, h, dy };
 }
-// Рука (сборка 89, раунд 2): из стучащего кулака картинки 2 (GUEST_HAND, у края стойки) выходит короткое предплечье.
-// Сборка 95 (ревью 18.11, п. 2): указательный палец вниз в стойку читался «клади сюда» — теперь она стучит КУЛАКОМ
-// (костяшками вниз) по краю стойки, ближнему к таве: предплечье тянется от её края стойки к ближнему (чуть к таве по x),
-// не дальше GUEST_REACH её картинки. На ударе кулак на краю (тава вздрагивает, у костяшек — короткие чёрточки
-// удара), между двумя ударами одного стука приподнят на GUEST_LIFT; пока она ждёт между стуками (guestUrging) —
-// кулак лежит на краю. Метки стука — по-прежнему в самом бледном месте на роти (K.at). Взгляд — на роти:
-// у картинки 2 голова картинки 1 (глаза вниз, guestKnockImage). Цвета — кожа, обводка и браслет её картинок.
-const GUEST_REACH = 0.62, GUEST_LIFT = 0.16, GUEST_FIST_X = 0.3;
-function guestArmPose(G, S, K){
-  const R = guestPicRect(G, S, 2), u = G.u, H = R.h*0.42;
-  const root = { x:R.x + R.w*GUEST_HAND.x, y:Math.min(R.y + R.h*GUEST_HAND.y, S.zone.y1 - 3*u) };
-  const edge = { x:root.x + (G.pan.x - root.x)*GUEST_FIST_X, y:G.counter.y1 - 0.16*H };     // костяшки — у ближнего края стойки
-  const L0 = Math.max(1e-6, Math.hypot(edge.x - root.x, edge.y - root.y)), dx = (edge.x - root.x)/L0, dy = (edge.y - root.y)/L0;
-  const full = Math.min(L0, R.h*GUEST_REACH), up = gKnock > 0 && !K.hit;                     // между ударами одного стука — приподнят
-  const reach = full*(up ? 1 - GUEST_LIFT : 1);
-  return { root, dx, dy, reach, head:H, edge, full, tip:{ x:root.x + dx*reach, y:root.y + dy*reach } };
-}
+// Стук на кадре (сборка 106, слова владелицы 01.12): руки над стойкой нет — сборки 89–105 рисовали предплечье и
+// кулак, она сказала «не то что она руку протягивает, а просто тук-тук-тук». Теперь стук — это три подскока тавы с
+// роти (panKnock), три кивка её картинки вниз (GUEST_BOB_PX), сердитые брови (guestKnockImage) и метки в самом
+// бледном месте края роти (K.at) на каждый «тук». Между стуками она ждёт с тем же лицом, тава стоит.
 function guestArm(g, sx, sy, G){
   if(!guestKnocking()) return;
-  const u = G.u, S = guestSlot(G), K = guestKnockAt(G, S), A = guestArmPose(G, S, K), H = A.head;
-  const SKIN = "#cf925c", LINE = "#4a2a1a", SILVER = "#aaa198", SHADE = "#a86f42";
-  const { root, dx, dy, tip } = A, nx = -dy, ny = dx, k = H/100;           // размеры — доли длины её головы
-  const fr = 20*k, fc = { x:tip.x - dx*fr, y:tip.y - dy*fr }, wr = { x:fc.x - dx*fr*0.9, y:fc.y - dy*fr*0.9 };
-  const P = (p, s, w) => [(p.x + nx*w*s)*sx, (p.y + ny*w*s)*sy];
-  const arm = (pad, color) => {                              // предплечье: от её кулака картинки к запястью
-    g.fillStyle = color; g.beginPath();
-    g.moveTo(...P(root, 1, 18*k + pad)); g.lineTo(...P(wr, 1, 14*k + pad)); g.lineTo(...P(wr, -1, 14*k + pad)); g.lineTo(...P(root, -1, 18*k + pad));
-    g.closePath(); g.fill();
-    g.beginPath(); g.ellipse(root.x*sx, root.y*sy, (19*k + pad)*sx, (15*k + pad)*sy, 0, 0, Math.PI*2); g.fill();
-  };
-  const line = (p, q, w, color) => {
-    g.strokeStyle = color; g.lineWidth = Math.max(1, w*sx); g.lineCap = "round";
-    g.beginPath(); g.moveTo(p.x*sx, p.y*sy); g.lineTo(q.x*sx, q.y*sy); g.stroke();
-  };
-  const rot = Math.atan2(dy*sy, dx*sx);
-  const fist = (pad, color) => { g.fillStyle = color; g.beginPath(); g.ellipse(fc.x*sx, fc.y*sy, (fr + pad)*sx, (fr*1.12 + pad)*sy, rot, 0, Math.PI*2); g.fill(); };
-  const o = Math.max(1.2*u, 2.4*k);
-  g.save();
-  arm(o, LINE); fist(o, LINE);                                              // обводка
-  arm(0, SKIN); fist(0, SKIN);                                              // кожа
-  // согнутые пальцы: три складки поперёк кулака у костяшек и большой палец сбоку
-  for(const t of [-0.45, 0, 0.45]){
-    const c = { x:fc.x + dx*fr*0.55 + nx*fr*t, y:fc.y + dy*fr*0.55 + ny*fr*t };
-    line({ x:c.x - dx*fr*0.45, y:c.y - dy*fr*0.45 }, c, 1.6*k + 0.6*u, SHADE);
-  }
-  line({ x:fc.x - dx*fr*0.2 - nx*fr*0.95, y:fc.y - dy*fr*0.2 - ny*fr*0.95 }, { x:fc.x + dx*fr*0.35 - nx*fr*0.55, y:fc.y + dy*fr*0.35 - ny*fr*0.55 }, 2*k + 0.6*u, SHADE);
-  const b0 = { x:wr.x - dx*3*k, y:wr.y - dy*3*k };                          // браслет поперёк запястья
-  for(const t of [0, 4]){ const c = { x:b0.x - dx*t*k, y:b0.y - dy*t*k }; line({ x:c.x + nx*14.5*k, y:c.y + ny*14.5*k }, { x:c.x - nx*14.5*k, y:c.y - ny*14.5*k }, 3*k, SILVER); }
-  if(K.hit){                                                 // удар о край стойки: две короткие чёрточки по бокам костяшек
-    for(const s of [-1, 1]) line({ x:tip.x + nx*s*fr*1.25, y:tip.y + ny*s*fr*1.25 - 1*u }, { x:tip.x + nx*s*fr*1.9, y:tip.y + ny*s*fr*1.9 - 4*u }, 1.8*u, "#f0e0b0");
-  }
-  if(K.marks){                                               // метки — в самом месте на роти
-    for(const [mx, my, ex, ey] of [[-13, 2, -24, -3], [13, 2, 24, -3], [-7, 11, -13, 20], [7, 11, 13, 20]])
-      line({ x:K.at.x + mx*u, y:K.at.y + my*u }, { x:K.at.x + ex*u, y:K.at.y + ey*u }, 2.5*u, "#f0e0b0");
+  const u = G.u, K = guestKnockAt(G, guestSlot(G));
+  if(!K.marks) return;                                       // сборка 106: руки и кулака нет — только метки на роти, на каждый «тук»
+  g.save(); g.strokeStyle = "#f0e0b0"; g.lineWidth = Math.max(1, 2.5*u*sx); g.lineCap = "round";
+  for(const [mx, my, ex, ey] of [[-13, 2, -24, -3], [13, 2, 24, -3], [-7, 11, -13, 20], [7, 11, 13, 20]]){
+    g.beginPath(); g.moveTo((K.at.x + mx*u)*sx, (K.at.y + my*u)*sy); g.lineTo((K.at.x + ex*u)*sx, (K.at.y + ey*u)*sy); g.stroke();
   }
   g.restore();
 }
