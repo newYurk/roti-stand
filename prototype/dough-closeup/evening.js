@@ -211,9 +211,9 @@ function eveGeo(){
   const radio = { x0:counter.x0 + 8*u, y1:counter.y0 + 3*u, w:40*u, h:24*u };
   radio.y0 = radio.y1 - radio.h; radio.x = radio.x0 + radio.w/2; radio.y = radio.y0 + radio.h/2; radio.hit = 32*u;
   // сборка 105: миска на 24 px выше — нижний её край попадал в полосу «домой» айфона (нижние 34 pt)
-  // Одной рукой (#116): на коротком экране (Safari с панелями 390×664, iPhone SE 375×548 — кадр шире 1 : 1,76) полоски
+  // Одной рукой (#116): на коротком портретном экране (Safari с панелями 390×664, iPhone SE 375×548 — кадр шире 1 : 1,76) полоски
   // «домой» под страницей нет (под ней панель Safari или кнопка SE) — миска на 30 px ниже, из-под растянутого листа.
-  const short = Math.max(0, Math.min(1, (1.76 - H/W)/0.06));
+  const short = H > W ? Math.max(0, Math.min(1, (1.76 - H/W)/0.06)) : 0;   // только портрет: в альбоме миска на прежнем месте
   const bowl = { x:work.x, y:H - (64 - 30*short)*u, rx:62*u, ry:24*u };
   const lidR = PAN_R*1.08;                              // крышка закрывает плиту с бортом: ни лист, ни маргарин из-под неё не торчат
   const lump = { x:work.x, y:work.y, r:34*u };
