@@ -88,7 +88,7 @@ function clarityRag(p, x, y, w, h, k){
 // Где облако (пиксели холста): справа от её головы, по рамке её картинки (с «села» и наклоном).
 function clarityBubbleAt(G){
   const S = guestSlot(G), pic = guestPic() || 1, R = guestPicRect(G, S, pic), u = G.u;
-  const rx = 38*u, ry = 28*u;
+  const rx = 46*u, ry = 33*u;   // 38×28 → 46×33: на телефоне рисунок в облаке был мелким
   const x = Math.min(G.lamp.x - G.lamp.s*1.3 - rx, R.x + R.w*0.80 + rx*0.35);
   const y = Math.max((G.awn ? G.awn.y1 + G.awn.drop : 0) + ry + 2*u, R.y + R.h*0.16);
   return { x, y, rx, ry, head:{ x:R.x + R.w*0.60, y:R.y + R.h*0.34 } };
@@ -112,13 +112,13 @@ function clarityBubble(g, sx, sy, G){
   clarityBlob(g, X, Y, B.rx*sx, B.ry*sy, "#fbf4e2");
   g.strokeStyle = "rgba(58,42,36,0.55)"; g.lineWidth = Math.max(1, 1.6*k);
   g.beginPath(); g.ellipse(X, Y, B.rx*sx, B.ry*sy, 0, 0, Math.PI*2); g.stroke();
-  if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 12*k : 0), Y, k*(wish === "more" ? 1.05 : 1.25), t);
+  if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k : 0), Y, k*(wish === "more" ? 1.2 : 1.5), t);
   if(wish === "more"){
     g.fillStyle = CLARITY_INK; g.font = `${(18*k).toFixed(1)}px ${CLARITY_FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText("+1", X + 24*k, Y + 1*k);
+    g.fillText("+1", X + 29*k, Y + 1*k);
   }
-  if(wish === "crunch"){ clarityHeart(g, X - 14*k, Y + 1*k, 11*k); clarityGiftMini(g, sx, sy, "jam", B.x + 15*u, B.y + 11*u, u*0.8); }
-  if(wish === "nod"){ claritySmile(g, X - 14*k, Y + 1*k, 11*k); clarityGiftMini(g, sx, sy, "bananas", B.x + 16*u, B.y + 12*u, u*0.8); }
+  if(wish === "crunch"){ clarityHeart(g, X - 17*k, Y + 1*k, 13*k); clarityGiftMini(g, sx, sy, "jam", B.x + 18*u, B.y + 13*u, u); }
+  if(wish === "nod"){ claritySmile(g, X - 17*k, Y + 1*k, 13*k); clarityGiftMini(g, sx, sy, "bananas", B.x + 19*u, B.y + 14*u, u); }
   g.restore();
   return { ...B, wish };
 }
@@ -129,7 +129,7 @@ function clarityRoti(g, x, y, k, t){
   if(typeof crayonRect === "function" && typeof crayonOn !== "undefined" && crayonOn) crayonRect(g, -h, -h*0.8, 2*h, 1.6*h, "#d6a04a");
   else { g.fillStyle = "#d6a04a"; g.fillRect(-h, -h*0.8, 2*h, 1.6*h); }
   g.strokeStyle = "#8a4a1c"; g.lineWidth = Math.max(1, 1.8*k); g.strokeRect(-h, -h*0.8, 2*h, 1.6*h);
-  g.globalAlpha = 0.7; g.beginPath(); g.moveTo(-h, -h*0.8); g.lineTo(0, 0); g.lineTo(h, -h*0.8); g.stroke();   // сгибы конверта
+  g.globalAlpha = 0.7; g.beginPath(); g.moveTo(0, -h*0.8); g.lineTo(0, h*0.8); g.moveTo(-h, 0); g.lineTo(h, 0); g.stroke();   // резы крестом, как роти в тетради (сгиб «V» читался как письмо-конверт)
   g.fillStyle = "#a8582a"; for(const [a, b] of [[-0.45, 0.35], [0.3, 0.45], [0.55, -0.1]]){ g.beginPath(); g.ellipse(a*h, b*h, 1.6*k, 1.2*k, 0, 0, Math.PI*2); g.fill(); }   // румяные пятна
   g.globalAlpha = 0.6 + 0.4*Math.abs(Math.sin(t*3));                        // хруст: лучики мигают
   g.strokeStyle = "#7e3c10"; g.lineWidth = Math.max(1, 2*k);
