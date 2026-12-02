@@ -6,8 +6,8 @@
    строке стенда). Сборка 78: смотрит ОБЕ стороны, приговор один на стенд и на неё (fryVerdict в stand.js):
    обе стороны не ниже «приготовленного» — «хруст» и варенье; то же, если одна «приготовленное», другая
    не ниже «бледного», а хруст стенда dishCrisp от 5 (маргарин под краем заменяет дожарку второй стороны);
-   обе сырые — качает головой и не берёт, подарка нет, роти остаётся на столе; хоть одна горелая —
-   «кивок» без варенья; остальное — «кивок».
+   остальное — «кивок». #119 (решение 01.12: роти испортить нельзя): она берёт ЛЮБОЕ роти, сырое тоже, — кивок
+   и бананы; отказа (качала головой, роти оставался на столе) и горелого больше нет.
    Своих жестов у неё нет: роти ей отдают тем же переносом вверх, что и на стойку (evening.js зовёт
    guestServe). В стенде от неё одна переменная — panKnock: тава вздрагивает от стука.
    Правила владелицы 17.11: звука нет — всё читается глазами; Сом не говорит словами; движение — только
@@ -19,9 +19,8 @@
    Сборка 89 (спека docs/som-points-batch-spec.md): стук — не у борта, а у САМОГО БЛЕДНОГО места края роти
    (guestPaleEdge: по контуру конверта, цвет видимой стороны верхнего слоя; не перевёрнут — край, ближний к
    ней), и рука видна при любой картинке; раунд 2: рука короткая, с её стороны — палец (сборка 106: руки нет вовсе, см. «Стук на кадре» ниже)
-   направлен в это место и тычет на ударах, метки — в самом месте на роти. Роти с
-   сырой видимой стороной сняли на стол — короткое «нет» (два качания за GUEST_NO_S) и взгляд на таву
-   (guestSeesRemoval, событие «no»), раз на каждый такой съём.
+   направлен в это место и тычет на ударах, метки — в самом месте на роти. (Её «нет» роти с сырой видимой
+   стороной, снятому на стол, — guestSeesRemoval, сборка 89, — снято с #119: она берёт и сырое.)
 
    КАРТИНКИ. Четыре неподвижных кадра «по плечи» в одной рамке: guest/som-1.png … som-4.png
    (1 ждёт, 2 стучит, 3 кивок, 4 хруст; прозрачный фон, ширина около 600 px). Пока хотя бы одного файла
@@ -48,7 +47,6 @@ const GUEST_MARK_S = 0.14;                             // метки у борт
 const GUEST_LEAN = 0.07;                               // наклон к таве на время стука, доля высоты рамки
 const GUEST_FLIP_UP = 0.04;                            // переворот: голова на миг поднимается за взлетевшим роти, доля высоты рамки
 const GUEST_WATCH_S = 2.2;                             // сколько она смотрит вслед роти, унесённому на стойку
-const GUEST_NO_S = 0.6, GUEST_NO_LOOK_S = 1.0;          // «нет» на сырое на столе: два качания, затем столько смотрит на таву
 const GUEST_PALE_N = 48, GUEST_PALE_IN = 0.1, GUEST_PALE_TIE = 0.01;   // точки по краю; насколько внутрь брать цвет; равные — ближе к ней
 const GUEST_HAND = { x:0.73, y:0.93 };                 // где на картинке 2 её стучащий кулак (доли рамки картинки) — оттуда идёт рука
 const GUEST_GIFT = { nod:"bananas", crunch:"jam" };
@@ -63,7 +61,7 @@ let guestEvents = [];                // журнал гостя: хранитс�
 let gWait = 0, gKnock = 0, gKnockAge = 0, gAnswer = 0, gStep = 0, gBest = 0, gBall = 0, gSat = false, gMain = false, gHead = 0, gFlips = 0;
 let gKnockBall = 0;                                             // шарик, по которому был последний стук (guestUrging)
 let gAgain = 0, gWatch = 0, gWatchDir = 0, gWatchAt = null;   // до повтора стука; взгляд вслед: остаток, сторона (−1, 0 — вниз, 1), куда
-let gHeadT = GUEST_SHAKE_HEAD_S, gNoLook = 0, gMode = null;  // длина идущего качания головой; «нет»: остаток взгляда на таву; режим блюда в прошлом кадре
+let gHeadT = GUEST_SHAKE_HEAD_S;                         // длина идущего качания головой (#119: отказа нет — качание не запускается, рисунок оставлен рисовальщику)
 let gPale = null;                                       // кэш самой бледной точки края (guestPaleEdge)
 
 // ─────────────────────────── картинки
@@ -101,7 +99,20 @@ function guestKnockImage(){
     return gKnockImg = out;
   }catch(e){ return b; }
 }
-function guestPictures(){ return gImgs.length === 4 && gImgs.every(im => im.complete && im.naturalWidth > 0); }
+function guestPictures(){ return guestCrayon() || (gImgs.length === 4 && gImgs.every(im => im.complete && im.naturalWidth > 0)); }
+// Облик мелками (решение 01.12, п. 3): вместо PNG — Сом мелком, нарисованная кодом (crayonSom в crayon.js) в холст той же
+// доли сторон; дальше её кладёт в рамку тот же код, что клал PNG. ?look=old и Node — прежние картинки.
+function guestCrayon(){ return typeof crayonOn !== "undefined" && !!crayonOn && typeof crayonSom === "function" && typeof document !== "undefined"; }
+// Картинка состояния pic шириной Wp пикселей холста. Ждёт (1) — глаза за роти: три стороны и «вниз / на уровне».
+function guestImg(pic, Wp, G, S){
+  if(guestCrayon() && Wp){
+    let gx = 0, gy = 1;
+    if(pic === 1 && G && S && !(gHead > 0)){ const z = guestGaze(G, S); gx = z.x > 0.3 ? 1 : z.x < -0.3 ? -1 : 0; gy = z.y > 0.35 ? 1 : 0; }
+    const c = crayonSom(pic, Wp, gx, gy);
+    if(c) return c;
+  }
+  return pic === 2 ? guestKnockImage() : gImgs[pic - 1];
+}
 
 // ─────────────────────────── сохранение и журнал
 function guestState(){ return { ...GST, events:guestEvents }; }
@@ -122,7 +133,7 @@ function guestLoad(){
 function guestBallNo(){ return EVE_BALLS - EVE.ballsLeft; }
 function guestStepOf(c){ return fryStep(c); }           // общая лестница стенда: сырое, бледное, приготовленное, зажаренное, горелое
 // Что она скажет о роти с такими сторонами (числа цвета низа и верха) и таким хрустом стенда — приговор
-// стенда (fryVerdict): raw — не берёт; burnt — кивок, варенья нет; crunch — хруст и варенье; nod — кивок.
+// стенда (fryVerdict): crunch — хруст и варенье; nod и raw — кивок и бананы (#119: сырое она тоже берёт).
 function guestVerdict(bottom, top, crisp){ return fryVerdict(bottom, top, crisp); }
 function guestSides(){ return { bottom:dishSideMean("cook", "contactWeights"), top:dishSideMean("cook", "topWeights"), crisp:+dishCrisp.toFixed(1) }; }
 function guestCookStep(){ return guestStepOf(meanCook()); }
@@ -141,14 +152,14 @@ function guestFryNow(){
 function guestReset(){
   GST = guestFresh(); guestEvents = [];
   gWait = gKnock = gKnockAge = gAnswer = gStep = gBest = gBall = gHead = gFlips = gAgain = gWatch = gWatchDir = 0; gSat = gMain = false; panKnock = 0;
-  gWatchAt = null; gHeadT = GUEST_SHAKE_HEAD_S; gNoLook = 0; gMode = null; gPale = null; gKnockBall = 0;
+  gWatchAt = null; gHeadT = GUEST_SHAKE_HEAD_S; gPale = null; gKnockBall = 0;
 }
 
 // ─────────────────────────── ход гостя
 function guestFrying(){ return EVE.ball && phase === "PAN" && !!dish && dish.mode === "fold"; }
 // Чего она ждёт стуком: чтобы видимая сторона (верх) дошла до «приготовленного» — её «хруста» (fryVerdict). Сборка 95
 // (ревью 18.11, п. 2): стук держится по прожарке, не по перевороту — перевернули бледной стороной вверх, она стучит
-// дальше; перестаёт, когда сверху румяная сторона или приговор уже «хруст» (маргарин под краем) — дальше только горелое.
+// дальше; перестаёт, когда сверху румяная сторона или приговор уже «хруст» (маргарин под краем) — дальше стучать не о чем (#119: горелого нет).
 function guestWantsFlip(){
   if(!guestFrying()) return false;
   const S = guestSides();
@@ -179,25 +190,14 @@ function guestTakes(client){
   const G = eveGeo(), Z = guestSlot(G).zone, p = evePt(client.x, client.y);
   return !(p.x < Z.x0 || p.x > Z.x1 || p.y > Z.y1);
 }
-// Стенд зовёт это ДО своего serveDish(): сырой роти (обе стороны ниже «бледного») она не берёт —
-// качает головой, роти остаётся на столе, подарка нет, вечер его не считает.
-function guestRefuses(client){
-  if(!guestTakes(client)) return false;
-  const S = guestSides();
-  if(guestVerdict(S.bottom, S.top, S.crisp) !== "raw") return false;
-  gHead = gHeadT = GUEST_SHAKE_HEAD_S; gKnock = 0; panKnock = 0;
-  guestLog("refuse", { crisp:S.crisp, bottom:cookWord(S.bottom), top:cookWord(S.top), panSeconds:Math.round(dish.panTime || 0) });
-  return true;
-}
 function guestServe(client){
   if(!guestTakes(client)) return null;
   const S = guestSides(), crisp = S.crisp;                 // то же число, что в карточке стенда (serve.crisp)
-  const verdict = guestVerdict(S.bottom, S.top, crisp);
-  if(verdict === "raw") return null;                       // сюда сырой не доходит (guestRefuses); на всякий случай — на стойку
+  const verdict = guestVerdict(S.bottom, S.top, crisp);   // #119: и сырой («raw») — её; что понравилось, показывает ответ
   const step = Math.max(guestStepOf(S.bottom), guestStepOf(S.top));
   const answer = verdict === "crunch" ? "crunch" : "nod";
   const ballNo = guestBallNo();
-  GST.answers.push({ ballNo, crisp, step, answer, ...(verdict === "burnt" ? { burnt:true } : {}) });
+  GST.answers.push({ ballNo, crisp, step, answer });
   GST.gifts.push(GUEST_GIFT[answer]);                      // подарок ложится на полку сразу: перезагрузка его не теряет
   if(typeof shelfGift === "function") shelfGift(GUEST_GIFT[answer]);   // полка шага 5: пополняет, а не добавляет
   GST.taken++; GST.knocked = true;                         // роти у неё: главный стук больше не нужен
@@ -207,22 +207,9 @@ function guestServe(client){
   guestLog("answer", { crisp, step, answer, verdict, gift:GUEST_GIFT[answer] });
   return "som";
 }
-// Сборка 89: роти сняли с тавы на стол (режим блюда fold → cut), а видимая сторона ещё «сырое» — она коротко
-// качает головой и смотрит на таву: «верни». Раз на каждый съём (вернули и сняли снова — снова «нет»).
-// Видимая сторона — открытая сверху (topWeights): на столе роти лежит так же, как лежал на таве.
-function guestSeesRemoval(){
-  if(!GST.here || gAnswer > 0) return;
-  const top = dishSideMean("cook", "topWeights");
-  if(guestStepOf(top) > 0) return;
-  gHead = gHeadT = GUEST_NO_S; gNoLook = GUEST_NO_S + GUEST_NO_LOOK_S; gKnock = 0; panKnock = 0;
-  guestLog("no", { top:cookWord(top), bottom:cookWord(dishSideMean("cook", "contactWeights")), flips:dish.flips || 0, panSeconds:Math.round(dish.panTime || 0) });
-}
 function guestUpdate(dt){
   guestMark();
   if(eveDev){ panKnock = 0; return; }
-  { const mode = dish ? dish.mode : null, was = gMode; gMode = mode;
-    if(was === "fold" && mode === "cut" && !EVE.over && EVE.lamp) guestSeesRemoval(); }
-  if(gNoLook > 0) gNoLook = Math.max(0, gNoLook - dt);
   if(EVE.over || !EVE.lamp){ if(GST.here) guestLeave("evening-over"); panKnock = 0; return; }
   if(EVE.lid){ panKnock = 0; return; }                     // тава под крышкой: стук не идёт (картинка 1), счёт стоит и пойдёт с того же места
   if(typeof notebookOpen === "function" && notebookOpen()){ panKnock = 0; return; }   // тетрадь открыта (notebook.js): та же пауза
@@ -330,7 +317,7 @@ function guestRotiAt(){
 // ближе середины тавы; ближе (взлетел при перевороте, несут к ней) — вектор короче, зрачки идут к середине
 // глаза: видно, что она провожает его взглядом вверх. Без роти — вниз, на таву.
 function guestGaze(G, S){
-  const at = gNoLook > 0 ? G.pan : guestRotiAt(); if(!at) return { x:0, y:1 };   // «нет» на сырое: смотрит на таву, куда его вернуть
+  const at = guestRotiAt(); if(!at) return { x:0, y:1 };
   const fx = S.x0 + S.w/2, fy = S.y0 + S.h*0.45 + (guestLow() ? S.sit : 0), dx = at.x - fx, dy = at.y - fy;
   const l = Math.max(Math.hypot(dx, dy), Math.hypot(G.pan.x - fx, G.pan.y - fy), 1e-6);
   return { x:dx/l, y:dy/l };
@@ -432,7 +419,7 @@ function guestSpots(){
     gaze:(g => ({ x:+g.x.toFixed(3), y:+g.y.toFixed(3) }))(guestGaze(G, S)), lean:+(guestLean()*S.h*ky).toFixed(2), watch:+guestWatchK().toFixed(3), watchDir:gWatchDir,
     arm:guestKnocking() ? (K => ({ rim:c(K.rim.x, K.rim.y), at:c(K.at.x, K.at.y), hit:K.hit, marks:K.marks,
       pale:K.pale ? { cook:+K.pale.cook.toFixed(3), low:+K.pale.low.toFixed(3), edge:K.pale.samples.map(q => ({ ...c(q.x, q.y), cook:+q.cook.toFixed(3), src:q.src, side:q.side })) } : null }))(guestKnockAt(G, S)) : null,
-    again:+gAgain.toFixed(2), noLook:+gNoLook.toFixed(2), urging:guestUrging(), counterTop:r.top + G.counter.y0*ky };
+    again:+gAgain.toFixed(2), urging:guestUrging(), counterTop:r.top + G.counter.y0*ky };
 }
 
 // ─────────────────────────── кадр (evening.js зовёт после неба и до стойки)
@@ -454,7 +441,7 @@ function guestFigure(g, sx, sy, G){
   const S = guestSlot(G), dy = guestPicRect(G, S, pic).dy;
   g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
   if(guestPictures()){
-    const im = pic === 2 ? guestKnockImage() : gImgs[pic - 1], k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
+    const im = guestImg(pic, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
     const turn = guestHeadTurn(), x0 = S.x0 + (S.w - w)/2, y0 = S.y0 + S.h - h + dy + (pic === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0);
     if(gHead > 0) guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn);   // «нет»: качается голова, плечи стоят
     else {                                                 // вслед роти на стойке: картинка чуть сжимается и уходит в сторону
@@ -483,7 +470,7 @@ function guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn){
 function guestPicRect(G, S, pic){
   const dy = (guestLow() ? S.sit : 0) + (guestLean() - (pic === 1 ? GUEST_FLIP_UP*guestFlipUp() : 0))*S.h;
   if(!guestPictures()) return { x:S.x0, y:S.y0 + dy, w:S.w, h:S.h, dy };
-  const im = gImgs[pic - 1], k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
+  const ar = guestCrayon() ? GUEST_SLOT.aspect : gImgs[pic - 1].naturalWidth/gImgs[pic - 1].naturalHeight, w = Math.min(S.w, S.h*ar), h = w/ar;
   return { x:S.x0 + (S.w - w)/2, y:S.y0 + S.h - h + dy, w, h, dy };
 }
 // Стук на кадре (сборка 106, слова владелицы 01.12): руки над стойкой нет — сборки 89–105 рисовали предплечье и
@@ -504,6 +491,10 @@ function guestArm(g, sx, sy, G){
 // заглушки или PNG, слева у плеча). Когда банка встаёт на полку — решает shelf.js.
 function guestJar(g, sx, sy, S, dy){
   const x = (S.x0 + 0.27*S.w)*sx, y = (S.y0 + dy + 0.93*S.h)*sy, w = 0.15*S.w*sx, h = 0.21*S.h*sy;
+  if(guestCrayon() && typeof crayonRect === "function"){                       // мелком, как она сама
+    crayonRect(g, x - w/2, y - h, w, h, "#8b7f6e"); crayonRect(g, x - w*0.56, y - h*1.22, w*1.12, h*0.26, "#d9d2c0");
+    crayonBlob(g, x + w*0.42, y - h*0.38, Math.max(.5, w*0.34), Math.max(.5, h*0.22), "#c98a56"); return;
+  }
   g.fillStyle = "#8b7f6e"; g.fillRect(x - w/2, y - h, w, h);                    // пустое стекло
   g.fillStyle = "#d9d2c0"; g.fillRect(x - w*0.56, y - h*1.22, w*1.12, h*0.26);  // крышка
   g.fillStyle = "#c08a5a"; g.beginPath(); g.ellipse(x + w*0.42, y - h*0.38, Math.max(.5, w*0.34), Math.max(.5, h*0.22), 0, 0, Math.PI*2); g.fill();   // пальцы

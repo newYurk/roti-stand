@@ -5,8 +5,9 @@
 // picture and answers honestly by the ladder she knocks by (the stand's fryStep) and by BOTH sides of
 // the roti (build 78, the stand's fryVerdict): both sides at least «приготовленное» — crunch; the same if
 // one is «приготовленное», the other at least «бледное» and the stand's crisp dishCrisp >= 5 (margarine
-// under the edge stands for frying the second side through); both sides raw — she shakes her head
-// and does not take it; a burnt side — a nod, no jam; otherwise a nod; leaves
+// under the edge stands for frying the second side through); otherwise a nod — #119 (decision 01.12, «роти
+// испортить нельзя»): a raw roti too (she used to shake her head and not take it), and there is no burnt side any
+// more (she used to nod at it without jam); leaves
 // a gift on the shelf, sits, takes the second roti, leaves; the third roti goes to the counter.
 // Pure Node/vm with the mocks of model-regression.cjs: stand.js, banana.js, egg.js, evening.js and
 // guest.js run in ONE context in the order of index.html. Every action of the player goes through
@@ -298,13 +299,14 @@ test('G3', 'released over her picture — hers; lower, on the counter band — t
   return { summary: `her zone x ${Math.round(G.zone.x0)}…${Math.round(G.zone.x1)}, y ≤ ${Math.round(G.zone.y1)}; counter band below to ${Math.round(h.spots().counterBottom)}` };
 });
 
-test('G4', 'the answer follows the frying ladder and BOTH sides: one side «приготовленное» and the other less → nod; flipped and both «приготовленное» → crunch and jam; flipped, the second side «бледное» and the stand crisp >= 5 → crunch too; raw → refused, no gift; burnt → nod, no jam; 2.5 s; the gift survives a reload', () => {
+test('G4', 'the answer follows the frying ladder and BOTH sides: one side «приготовленное» and the other less → nod; flipped and both «приготовленное» → crunch and jam; flipped, the second side «бледное» and the stand crisp >= 5 → crunch too; raw → taken, a nod and bananas (#119; was: refused, no gift); no «burnt» (#119; was: a nod, no jam); 2.5 s; the gift survives a reload', () => {
   const out = [];
   // the verdict as a table (numbers are the mean colour of the side on the steel, of the side seen from above, the crisp)
   for (const [b, t, crisp, v] of [[0.05, 0.05, 0, 'raw'], [0.05, 0.02, 9, 'raw'], [0.10, 0.02, 0, 'nod'], [0.30, 0.02, 0, 'nod'], [0.60, 0.07, 0, 'nod'],
     [0.30, 0.08, 0, 'nod'], [0.09, 0.30, 0, 'nod'], [0.30, 0.28, 0, 'crunch'], [0.60, 0.60, 0, 'crunch'], [0.10, 0.10, 0, 'nod'], [0.10, 0.10, 9, 'nod'],
     [0.30, 0.02, 9, 'nod'], [0.30, 0.08, 4.9, 'nod'], [0.30, 0.08, 5, 'crunch'], [0.09, 0.30, 5, 'crunch'],
-    [1.10, 0.30, 0, 'burnt'], [0.30, 1.20, 9, 'burnt']]) {
+    // #119: the rows [1.10, 0.30, 0] and [0.30, 1.20, 9] → 'burnt' are gone: no side gets past COOK_CAP (0.6); at the cap
+    [0.60, 0.30, 0, 'crunch'], [0.60, 0.02, 9, 'nod']]) {
     const h0 = out.h || (out.h = guest());
     assert.equal(h0.run(`guestVerdict(${b},${t},${crisp})`), v, `bottom ${b}, top ${t}, crisp ${crisp} → ${v}`);
   }
@@ -365,31 +367,32 @@ test('G4', 'the answer follows the frying ladder and BOTH sides: one side «пр
     r.tick(3, 1 / 60, true); assert.equal(r.run('loopErrs'), 0);
     out.push(`${fry}/${a.crisp}/step ${a.step}→${answer}/${gift}` + (flipS !== null ? ` (${flipS.toFixed(1)} s after the flick)` : ''));
   }
-  // raw: both sides below «бледное» — she shakes her head, takes nothing, the roti stays on the table; a crisp does not help
+  // raw: both sides below «бледное». #119 (was: she shakes her head, takes nothing, the roti stays on the table; the
+  // counter takes it): she takes it — a nod and bananas, picture 3, the evening counts it; her head does not shake
   for (const crisp of [0, 9]) {
     const m = guest(); light(m); onPan(m); arrive(m); finish(m, crisp);
     cookAll(m, 0.05);   // script: the sides read raw
     const before = m.eve().rotiDone;
+    assert.equal(m.run('guestVerdict(meanCook(),dishSideMean("cook","topWeights"),dishCrisp)'), 'raw');
     serve(m, m.gs().som);
-    assert.equal(m.g().taken, 0, 'a raw roti is not taken'); assert.deepEqual(m.g().answers, []); assert.deepEqual(m.g().gifts, [], 'no gift');
-    assert.equal(m.eve().rotiDone, before, 'the evening does not count it'); assert.equal(m.run('dish.mode'), 'cut', 'the roti is still on the table');
-    assert.equal(m.grows().at(-1).event, 'refuse'); assert.equal(m.run('gestures.filter(g=>g.kind==="pan").at(-1).outcome'), 'serve-refused');
-    assert.equal(m.pic(), 1, 'picture 1'); assert.equal(m.g().here, true, 'she still waits');
+    assert.equal(m.g().taken, 1, 'a raw roti is taken'); assert.equal(m.g().answers[0].answer, 'nod'); assert.deepEqual(m.g().gifts, ['bananas'], 'bananas, as for any nod');
+    assert.equal(m.eve().rotiDone, before + 1, 'the evening counts it');
+    assert.equal(m.grows().at(-1).event, 'answer'); assert.equal(m.grows().at(-1).verdict, 'raw', 'the journal still knows it was raw');
+    assert.ok(!m.grows().some(e => e.event === 'refuse'), 'no «refuse»'); assert.equal(m.run('gestures.filter(g=>g.kind==="pan").at(-1).outcome'), 'serve-carry');
+    assert.equal(m.pic(), 3, 'picture 3: the nod');
     const turns = []; for (let i = 0; i < 80; i++) { turns.push(m.gs().head); m.frames(1); m.tick(1, 1 / 60, true); }
-    assert.ok(Math.max(...turns) > 0.5 && Math.min(...turns) < -0.5, 'her head turns both ways');
-    assert.equal(m.gs().head, 0, 'and comes to rest in 1.1 s'); assert.equal(m.run('loopErrs'), 0);
-    serve(m);   // the counter takes it without a word
-    assert.equal(m.eve().rotiDone, before + 1); assert.equal(m.g().taken, 0);
+    assert.ok(turns.every(v => v === 0), 'her head does not shake'); assert.equal(m.run('loopErrs'), 0);
   }
-  out.push('raw → refused, stays on the table, counter takes it');
-  // burnt: a nod, bananas, no jam — even with a crisp
+  out.push('raw → nod/bananas, counted');
+  // #119 (was: «burnt: a nod, bananas, no jam — even with a crisp», answers[0].burnt): no side can be burnt; a side at
+  // the cap with the other one cooked is a crunch, and the answer carries no «burnt» mark
   {
     const m = guest(); light(m); onPan(m); arrive(m); finish(m, 9);
-    cookSides(m, 1.2, 0.3);   // script: the side on the steel is burnt
+    cookSides(m, m.run('COOK_CAP'), 0.3);   // script: the side on the steel at the cap, the other «приготовленное»
     serve(m, m.gs().som);
-    assert.equal(m.g().answers[0].answer, 'nod'); assert.equal(m.g().answers[0].burnt, true); assert.deepEqual(m.g().gifts, ['bananas'], 'burnt: no jam');
-    assert.equal(m.grows().at(-1).verdict, 'burnt'); assert.equal(m.pic(), 3);
-    out.push('burnt → nod/bananas');
+    assert.equal(m.g().answers[0].answer, 'crunch'); assert.equal('burnt' in m.g().answers[0], false); assert.deepEqual(m.g().gifts, ['jam']);
+    assert.equal(m.grows().at(-1).verdict, 'crunch'); assert.equal(m.pic(), 4);
+    out.push('at the cap → crunch/jam');
   }
   return { summary: out.join(' · ') + '; held 2.5 s; gift after reload' };
 });
@@ -616,8 +619,8 @@ test('G9', 'build 80 — the knock is seen at the tava: she leans, knocks with h
   return { summary: `knock: ${hits} hit frames, marks ${marks} frames at ${rim.x.toFixed(0)},${rim.y.toFixed(0)} (counter bottom ${S.counterBottom.toFixed(0)}); nod ${bob} px, no arm, no lean; open sheet 25 s: no repeat; after the fold repeats at ${at.map(x => x.toFixed(1)).join(' s, ')} s; gaze tava ${g0.x},${g0.y}; watch dir ${W.watchDir}, head ${W.head}` };
 });
 
-// Build 89 (docs/som-points-batch-spec.md): she knocks at the PALEST place of the roti's edge, not at the rim, and
-// shakes her head once at a roti taken to the table with its visible side raw.
+// Build 89 (docs/som-points-batch-spec.md): she knocks at the PALEST place of the roti's edge, not at the rim. She used
+// to shake her head once at a roti taken to the table with its visible side raw — #119 took that «no» away.
 // Script shortcuts, named: the colours of the sides are set by script (cookSides / a gradient by face position);
 // one knock after the flip is started by script (guestKnock — the same entry as her «again»), because after a flip
 // she no longer repeats.
@@ -627,7 +630,7 @@ function knockFrames(h) {                    // the frames of one knock: the arm
   while (h.run('gKnock>0')) { const G = h.gs(); if (G.arm) out.push(G.arm); h.frames(1); }
   return out;
 }
-test('G10', 'build 89 — the knock marks lie at the palest point of the roti edge (nearer to it than to the rim; not flipped — the edge nearest to her) and her arm is out; raw visible side taken to the table → one «no» (0.6 s, two shakes, then she looks at the tava); cooked → none; a carry back to the tava leaves it on the table (build 88), no second «no»; serving and the answer unchanged', () => {
+test('G10', 'build 89 — the knock marks lie at the palest point of the roti edge (nearer to it than to the rim; not flipped — the edge nearest to her) and her arm is out; raw visible side taken to the table → no «no» (#119; was: one «no», two shakes, a look at the tava); a carry back to the tava leaves it on the table (build 88); serving and the answer unchanged', () => {
   const out = [];
   // not flipped: the main knock goes to the edge of the roti nearest to her
   const h = guest(); light(h); onPan(h); until(h, 'GST.here');
@@ -654,47 +657,36 @@ test('G10', 'build 89 — the knock marks lie at the palest point of the roti ed
     out.push(`pale ${name}: marks ${k.at.x.toFixed(0)},${k.at.y.toFixed(0)} — ${paleD.toFixed(1)} px from the palest point, ${rimD.toFixed(1)} px from the rim`);
   }
   assert.equal(h.run('loopErrs'), 0); h.tick(2, 1 / 60, true); assert.equal(h.run('loopErrs'), 0);
-  // the «no»: raw visible side to the table — one; back to the tava and off again — one more; then cut and serve: the answer as before
+  // #119 (was: raw visible side to the table — one «no»: two shakes in 0.6 s, then 1 s of looking at the tava; once per
+  // removal): she takes any roti now, so there is nothing to say «no» to. Raw visible side to the table: no «no», her
+  // head stays still and her eyes stay on the roti; then cut and serve: the answer as before
   const m = guest(); light(m); onPan(m); arrive(m); envelope(m); until(m, PALE);
   cookSides(m, 0.5, 0.02);   // script: the steel side «приготовленное», the visible side raw
   const n0 = m.gev().length;
   { const c0 = m.J('(()=>{const b=dishBounds();return __harness.dishToClient({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2})})()');
     drive(m, line(c0, m.spots().work, { v: 320, hold: 60 }), { settle: 0 }); m.frames(1); }   // toTable, but watched from the release on
   assert.equal(m.run('dish.mode'), 'cut', 'on the table');
-  assert.deepEqual(m.gev().slice(n0), ['no'], 'raw on the table: one «no»');
-  const row = m.grows().at(-1); assert.equal(row.top, 'сырое'); assert.equal(row.flips, 0);
-  { const turns = [], looks = []; let t = 0;
-    while (t < 100) { const G = m.gs(); turns.push(G.head); looks.push({ ...G.gaze, no: G.noLook }); m.frames(1); t++; if (t === 3) m.tick(1, 1 / 60, true); }
-    let flipsSign = 0; for (let i = 1; i < turns.length; i++) if (Math.sign(turns[i]) && Math.sign(turns[i]) !== Math.sign(turns[i - 1]) && turns[i - 1]) flipsSign++;
-    const last = turns.map((v, i) => [v, i]).filter(([v]) => Math.abs(v) > 0.05).at(-1)[1];
-    assert.ok(Math.max(...turns) > 0.5 && Math.min(...turns) < -0.5, 'her head turns both ways');
-    assert.ok(last <= 37, `the shake is over in 0.6 s (last turn at frame ${last})`); assert.ok(flipsSign >= 3 && flipsSign <= 4, `two shakes (${flipsSign} sign changes)`);
-    const S = m.spots(), at = looks[50], tab = looks[99];
-    assert.ok(at.y > 0.9 && Math.abs(at.x) < 0.35, `after the shake she looks at the tava (${at.x},${at.y})`);
-    assert.ok(at.no > 0 && tab.no === 0, `the look at the tava lasts 0.6 + 1 s (left ${at.no} s at frame 50, ${tab.no} at frame 99)`);   // the tava and the table are both «down» from her: the look is checked by its timer
-    out.push(`no: head ${Math.max(...turns).toFixed(2)}/${Math.min(...turns).toFixed(2)}, still after ${last} frames`); }
-  sec(m, 3); assert.deepEqual(m.gev().slice(n0), ['no'], 'only once for one removal');
-  // build 88: the uncut roti does not lift from the table — a carry to the tava leaves it there, and she does not shake again
-  const n1 = m.gev().length; serve(m, m.spots().pan); sec(m, 2);
+  { const turns = []; for (let t = 0; t < 100; t++) { turns.push(m.gs().head); m.frames(1); if (t === 3) m.tick(1, 1 / 60, true); }
+    assert.ok(turns.every(v => v === 0), 'her head does not shake');
+    assert.equal('noLook' in m.gs(), false, 'no «look at the tava» timer any more'); }
+  sec(m, 3); assert.ok(!m.gev().slice(n0).includes('no'), `raw on the table: no «no» (${m.gev().slice(n0).join(' ')})`);
+  out.push('raw on the table: no «no», head still');
+  // build 88: the uncut roti does not lift from the table — a carry to the tava leaves it there
+  serve(m, m.spots().pan); sec(m, 2);
   assert.equal(m.run('dish.mode'), 'cut', 'build 88: the uncut roti stays on the table');
-  assert.ok(!m.gev().slice(n1).includes('no'), 'it never left the table: no second «no»');
   cut(m); serve(m, m.gs().som);
   assert.equal(m.g().answers.length, 1, 'served: she takes it'); assert.equal(m.g().answers[0].answer, 'nod'); assert.deepEqual(m.g().gifts, ['bananas'], 'one side cooked, the other raw — a nod and bananas, as before');
-  assert.equal(m.gev().filter(e => e === 'no').length, 1);
-  // cooked visible side to the table: none
-  const c = guest(); light(c); onPan(c); arrive(c); envelope(c); until(c, PALE);
-  cookSides(c, 0.5, 0.5); const n2 = c.gev().length; toTable(c); sec(c, 2);
-  assert.ok(!c.gev().slice(n2).includes('no'), `cooked on the table: no «no» (${c.gev().slice(n2).join(' ')})`);
-  assert.deepEqual(h.errors.concat(m.errors, c.errors), []);
-  return { summary: out.join('; ') + '; raw → no, carry back refused, served → nod/bananas; cooked → none' };
+  assert.ok(!m.gev().includes('no'));
+  assert.deepEqual(h.errors.concat(m.errors), []);
+  return { summary: out.join('; ') + '; served → nod/bananas' };
 });
 
 // Build 91 (docs/review-2026-11-18-b89.md, p. 1): the line does not argue with her. While she knocks there is no
-// «поджарилось — неси на стол»; a roti with a raw visible side taken to the table while she is here gets her «no»
-// and no «режь от края до края»; a cooked one taken to the table still gets the line.
+// «поджарилось — неси на стол». A roti with a raw visible side taken to the table while she was here got her «no» and
+// no «режь от края до края» — #119 took the «no» away (she takes any roti), so it gets «режь» like a cooked one.
 // Script shortcuts, named: the colours of the sides (cookSides) and one knock over a crunchy roti (guestKnock —
 // the same entry as her «again»), because she does not knock over a roti that is already crunchy on its own.
-test('G11', 'build 91 — no «поджарилось — неси на стол» while she knocks (it comes back after the knock); no «режь от края до края» on a raw roti taken to the table while she is here; a cooked one taken to the table still gets it', () => {
+test('G11', 'build 91 — no «поджарилось — неси на стол» while she knocks (it comes back after the knock); a raw roti taken to the table while she is here gets «режь от края до края» like a cooked one, and no «no» (#119; was: her «no» and no «режь»)', () => {
   const h = guest(); light(h); onPan(h); arrive(h); envelope(h); until(h, PALE);
   cookSides(h, 0.6, 0.6); sec(h, 0.5);
   // quiet = no knock for 10 frames in a row (a hint knock follows the jump of the steps)
@@ -708,14 +700,15 @@ test('G11', 'build 91 — no «поджарилось — неси на стол
   assert.ok(during.every(m => !/неси|поджарилось/.test(m)), `no «неси» while she knocks (${[...new Set(during)].join(' / ')})`);
   h.frames(2); const after = h.run('dish.message');
   assert.match(after, /поджарилось/, `after the knock the line is back («${after}»)`);
-  // raw visible side to the table while she is here: her «no», no «режь»
+  // #119 (was: raw visible side to the table while she is here — her «no», no «режь» for 4 s and after a try to serve
+  // it uncut): no «no», and the line is the line of any roti on the table
   const m = guest(); light(m); onPan(m); arrive(m); envelope(m); until(m, PALE);
   cookSides(m, 0.5, 0.02); const n0 = m.gev().length; toTable(m);
   const raw = []; for (let i = 0; i < 4 * 60; i++) { raw.push(m.run('dishLine()')); m.frames(1); }
-  assert.deepEqual(m.gev().slice(n0), ['no'], 'raw on the table: her «no»');
-  assert.ok(raw.every(x => !/режь/.test(x)), `no «режь» over 4 s on the raw roti (${[...new Set(raw)].join(' / ')})`);
-  // a carry over the serve zone of the uncut raw roti: no «режь» either
-  serve(m, m.gs().som); sec(m, 0.5); assert.ok(!/режь/.test(m.run('dishLine()')), `after a try to serve it: «${m.run('dishLine()')}»`);
+  assert.ok(!m.gev().slice(n0).includes('no'), 'raw on the table: no «no»');
+  assert.equal(raw.at(-1), 'режь от края до края', `raw on the table: «режь от края до края» (${[...new Set(raw)].join(' / ')})`);
+  // a carry over the serve zone of the uncut raw roti: it is not served uncut, and the line says why
+  serve(m, m.gs().som); sec(m, 0.5); assert.match(m.run('dishLine()'), /режь/, `after a try to serve it uncut: «${m.run('dishLine()')}»`);
   // cooked to the table: the line is as before
   const c = guest(); light(c); onPan(c); arrive(c); envelope(c); until(c, PALE);
   cookSides(c, 0.5, 0.5); toTable(c); sec(c, 0.5);

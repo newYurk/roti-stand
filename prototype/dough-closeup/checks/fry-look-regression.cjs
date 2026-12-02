@@ -7,6 +7,8 @@
 //   L1 a raw side: not one spot, no gloss; pale and matte (the ground is the dough colour);
 //   L2 the steps: «бледное» — few golden flecks, «приготовленное» — spots, «зажаренное» — darker spots on a
 //      larger share of the area; spot colours of each step in their own range; edges and the envelope seam darker;
+//      #119 (no spoiling, 01.12): the darkest side the model can give (COOK_CAP × the strongest contact) is still
+//      «зажаренное», golden-brown, not dark — the «горелое» probe (1.2) is gone: no side reaches it any more;
 //   L3 the pattern stays: same roti — the same spots frame to frame, after a turn and after a flip; another
 //      roti — another pattern;
 //   L4 the margarine gloss: on the near edge where fat is under it, none while the steel side is raw, dims as it fries;
@@ -136,15 +138,18 @@ test('L1', 'a raw side: not one spot and no gloss; the ground is pale (the dough
   return { summary: `steel side fried, top raw: ${inner.length} faces raw and spotless, ${rimSpots} rim faces take the steel side (rim width ${L.rimW.toFixed(2)}); ${F.length} seen faces, 0 spotted; darkest raw face luminance ${pale.toFixed(0)}; gloss strokes ${gl.strokes}` };
 });
 
-test('L2', 'the steps: spots appear at «бледное»/«приготовленное», at «зажаренное» they are darker and cover more; colours in their ranges; edges and seam darker', () => {
+test('L2', 'the steps: spots appear at «бледное»/«приготовленное», at «зажаренное» they are darker and cover more; colours in their ranges; edges and seam darker; #119: the darkest side the model can give is still «зажаренное», golden-brown', () => {
   const h = roti();
   const S = {};
-  for (const [name, c] of [['бледное', 0.18], ['приготовленное', 0.42], ['зажаренное', 0.8], ['горелое', 1.2]]) {
+  // #119: the last probe was «горелое» at 1.2 («dark all over»). The colour now stops at COOK_CAP, and the seen value of
+  // a side is cook × (0.55 + 0.8·contact) (crustFace) — at most COOK_CAP × 1.35. That is the probe «потолок» now.
+  const top = +(h.run('COOK_CAP') * 1.35).toFixed(3);
+  for (const [name, c] of [['бледное', 0.18], ['приготовленное', 0.42], ['зажаренное', 0.8], ['потолок', top]]) {
     const step = h.run(`fryStep(${c})`);
     S[name] = { c, step, ...h.J(FIELD(c)) };
   }
-  const P = S['бледное'], C = S['приготовленное'], Z = S['зажаренное'], B = S['горелое'];
-  assert.deepEqual([P.step, C.step, Z.step, B.step], [1, 2, 3, 4], 'the probes stand on the ladder of fryStep');
+  const P = S['бледное'], C = S['приготовленное'], Z = S['зажаренное'], B = S['потолок'];
+  assert.deepEqual([P.step, C.step, Z.step, B.step], [1, 2, 3, 3], 'the probes stand on the ladder of fryStep; the darkest possible side is «зажаренное», never «горелое»');
   assert.ok(C.share > 0.15, `«приготовленное»: spots cover ${(C.share * 100).toFixed(0)} %`);
   assert.ok(Z.share > C.share + 0.08, `«зажаренное»: more area (${(C.share * 100).toFixed(0)} → ${(Z.share * 100).toFixed(0)} %)`);
   assert.ok(Z.p50 < C.p50 - 15, `«зажаренное»: darker spots (median luminance ${C.p50.toFixed(0)} → ${Z.p50.toFixed(0)})`);
@@ -154,7 +159,10 @@ test('L2', 'the steps: spots appear at «бледное»/«приготовле
   assert.ok(inR(P, 145, 200), `«бледное» spots golden: ${P.p10.toFixed(0)}–${P.p90.toFixed(0)}`);
   assert.ok(inR(C, 110, 185), `«приготовленное» spots gold-brown: ${C.p10.toFixed(0)}–${C.p90.toFixed(0)}`);
   assert.ok(inR(Z, 70, 150), `«зажаренное» spots brown: ${Z.p10.toFixed(0)}–${Z.p90.toFixed(0)}`);
-  assert.ok(lum(B.ground) < 100 && (B.p50 === null || B.p50 < 60), `«горелое» dark all over: ground ${lum(B.ground).toFixed(0)}`);
+  // #119 (was: «горелое» dark all over, ground < 100): the darkest the model gives stays golden-brown, its spots brown, not black
+  assert.ok(lum(B.ground) > 110, `«потолок» ${top}: the ground is golden-brown, not dark (${lum(B.ground).toFixed(0)})`);
+  assert.ok(B.groundLum >= Z.groundLum - 1, `past «зажаренное» the ground does not darken (${Z.groundLum.toFixed(0)} → ${B.groundLum.toFixed(0)})`);
+  assert.ok(B.p10 >= 70, `and its spots stay brown (10th percentile ${B.p10.toFixed(0)})`);
   for (const s of [P, C, Z]) assert.ok(s.rgbMin && s.rgbMax[0] - s.rgbMax[2] > 40, 'warm, not grey');
   // ground between spots stays lighter than the spots
   for (const s of [P, C, Z]) assert.ok(s.groundLum > s.p90, 'ground lighter than its spots');
@@ -171,7 +179,7 @@ test('L2', 'the steps: spots appear at «бледное»/«приготовле
   assert.ok(spotted > 0.15 && spotted < 0.8, `the envelope at «приготовленное»: ${(spotted * 100).toFixed(0)} % of seen faces carry a spot`);
   h.tick(1, 1 / 60, true); assert.equal(h.run('loopErrs'), 0);
   const fmt = s => s.p50 === null ? `${(s.share * 100).toFixed(0)} %, ground ${s.groundLum.toFixed(0)}` : `${(s.share * 100).toFixed(0)} %, spot lum ${s.p10.toFixed(0)}–${s.p90.toFixed(0)} (med ${s.p50.toFixed(0)}), ground ${s.groundLum.toFixed(0)}, rgb ${s.rgbMin}…${s.rgbMax}`;
-  return { summary: `бледное ${fmt(P)} | приготовленное ${fmt(C)} | зажаренное ${fmt(Z)} | горелое ${fmt(B)} | edge at «приготовленное» ${(E.share * 100).toFixed(0)} %; envelope faces spotted ${(spotted * 100).toFixed(0)} %, edge ${m(ed).toFixed(0)} vs inside ${m(mid).toFixed(0)}`, S };
+  return { summary: `бледное ${fmt(P)} | приготовленное ${fmt(C)} | зажаренное ${fmt(Z)} | потолок ${top} ${fmt(B)} | edge at «приготовленное» ${(E.share * 100).toFixed(0)} %; envelope faces spotted ${(spotted * 100).toFixed(0)} %, edge ${m(ed).toFixed(0)} vs inside ${m(mid).toFixed(0)}`, S };
 });
 
 test('L3', 'the pattern stays: the same spots frame to frame, after a turn and after a flip; another roti — another pattern', () => {
