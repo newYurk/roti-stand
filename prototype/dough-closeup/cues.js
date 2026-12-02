@@ -9,7 +9,7 @@
    — роти жарится (конверт сложен, лежит на таве): над ним три струйки пара;
    — низ готов, верх ещё нет: ближний правый угол сам приподнимается и показывает румяную изнанку (тот же
      cornerLift, что от касания края, — только картинка), от угла — пунктирная стрелка «мах от края»;
-   — обе стороны готовы (приговор «хруст», тот же fryVerdict, что у строки и у Сом) или горит: кольцо на
+   — обе стороны готовы (приговор «хруст», тот же fryVerdict, что у строки и у Сом): кольцо на
      середине роти и пунктирная стрелка на стол — «бери за середину и снимай»;
    — роти на доске, не нарезан: намеченные пунктиром резы от края до края (один вдоль, два поперёк; сделанный
      рез свою линию снимает) и, пока нет ни одного реза, нож справа от доски у конца линии «вдоль»;
@@ -29,7 +29,6 @@ const CUE_QUIET = ["режь от края до края", "ещё рез", "т�
 let cueAt = 0, cueFingers = 0, cueMouse = false;   // последнее касание экрана, пальцев на экране, кнопка мыши
 let cueSeen = {};                                  // когда проступила каждая подсказка (для плавного появления)
 let cueFry = { at:-1e9, v:null };                  // приговор жарки считается раз в четверть секунды, не каждый кадр
-let cueRaw = { at:-1e9, v:false };                 // то же для нарезанного роти: сырой ли он (тогда тётя Сом его не возьмёт)
 let cueShown = null;                               // что нарисовано в последнем кадре — для проверок (cueSpots)
 let cueKnifeImg = null;
 
@@ -54,7 +53,7 @@ function cueWants(){
   if(dish.mode !== "fold" || phase !== "PAN" || !dish.thermal || !envelopeDone()) return null;
   if(now - cueFry.at > 250 || cueFry.faces !== dish.faces){
     const b = dishSideMean("cook", "contactWeights"), t = dishSideMean("cook", "topWeights"), v = fryVerdict(b, t, +dishCrisp.toFixed(1));
-    const take = v === "crunch" || v === "burnt";
+    const take = v === "crunch";                                     // #119: горелого нет — снимать зовёт только хруст
     cueFry = { at:now, faces:dish.faces, v:{ steam:true, take, flip:!take && fryStep(b) >= 2 && fryStep(t) < 2 } };
   }
   return cueFry.v;
@@ -237,7 +236,7 @@ function cueDraw(g, sx, sy, G){
     const P = cueServePath(G, S(dish.cutCenter), B, u);
     cueRing(g, sx, sy, P.ring, u, al.serve*breath);
     cueArrow(g, sx, sy, P.pts, u, al.serve*breath);
-    shown.serve = { at:{ x:P.ring.x, y:P.ring.y }, from:P.pts[0], to:P.pts[P.pts.length - 1], som:P.som, pan:P.pan, aim:P.aim };
+    shown.serve = { at:{ x:P.ring.x, y:P.ring.y }, from:P.pts[0], to:P.pts[P.pts.length - 1], som:P.som, aim:P.aim };
   }
   g.restore();
 }
@@ -245,25 +244,15 @@ function cueDraw(g, sx, sy, G){
 // ─────────────────────────── подача: дуга от середины нарезанного роти вверх
 // Куда роти долетает: к тёте Сом, если она за стойкой и ждёт роти (те же условия, что у guestTakes), — ей в руки:
 // низ её рамки, но на 14 px выше нижней границы зоны «ей» (guestSlot().zone.y1), чтобы роти, донесённый чуть
-// ниже конца стрелки, всё равно попал к ней; тогда сам роти встаёт у её груди, а не на лице. Сырой роти (приговор
-// «raw», тот же fryVerdict) она не берёт, а её зона — почти вся стойка: тогда дуга ведёт на середину тавы — дожарить
-// (отпущенный там роти снова жарится, stand.js: returnToPan). Иначе — середина высоты стойки, по горизонтали на полпути от роти к середине стойки.
+// ниже конца стрелки, всё равно попал к ней; тогда сам роти встаёт у её груди, а не на лице. #119: она берёт любое роти,
+// сырое тоже, — дуга к таве «дожарить» (сборка 114) снята. Иначе — середина высоты стойки, по горизонтали на полпути от роти к середине стойки.
 // Это точка ПРИЦЕЛА (по ней stand.js решает, кому роти отдан); сам роти нарисован выше прицела на CARRY_ABOVE_CSS —
 // туда и ведёт стрелка: игрок ведёт картинку роти к концу дуги, палец при этом идёт ниже (serveAim, SERVE_LEAD).
 function cueServePath(G, c, B, u){
   const som = typeof GST !== "undefined" && GST.here && !GST.gone && typeof gAnswer !== "undefined" && gAnswer <= 0
     && GST.answers.length < 2 && typeof guestSlot === "function";
-  let aim, raw = false;
-  if(som){
-    const now = performance.now();
-    if(now - cueRaw.at > 250 || cueRaw.faces !== dish.faces){
-      const b = dishSideMean("cook", "contactWeights"), t = dishSideMean("cook", "topWeights");
-      cueRaw = { at:now, faces:dish.faces, v:fryVerdict(b, t, +dishCrisp.toFixed(1)) === "raw" };
-    }
-    raw = cueRaw.v;
-  }
-  if(raw) aim = { x:G.pan.x, y:G.pan.y };
-  else if(som){ const Sl = guestSlot(G); aim = { x:Sl.x0 + Sl.w/2, y:Math.max(Sl.y0 + Sl.h*0.6, Math.min(Sl.y0 + Sl.h*0.9, Sl.zone.y1 - 14*u)) }; }
+  let aim;
+  if(som){ const Sl = guestSlot(G); aim = { x:Sl.x0 + Sl.w/2, y:Math.max(Sl.y0 + Sl.h*0.6, Math.min(Sl.y0 + Sl.h*0.9, Sl.zone.y1 - 14*u)) }; }
   else { const C = G.counter; aim = { x:(c.x + (C.x0 + C.x1)/2)/2, y:(C.y0 + C.y1)/2 }; }
   const lift = (typeof CARRY_ABOVE_CSS !== "undefined" ? CARRY_ABOVE_CSS : 40)*u;
   const tip = { x:aim.x, y:Math.max(6*u, aim.y - lift) };
@@ -276,7 +265,7 @@ function cueServePath(G, c, B, u){
     const f = i/14, a = (1 - f)*(1 - f), b = 2*f*(1 - f), d = f*f;
     pts.push({ x:a*from.x + b*ctl.x + d*tip.x, y:a*from.y + b*ctl.y + d*tip.y });
   }
-  return { ring, pts, som:som && !raw, pan:raw, aim };
+  return { ring, pts, som, aim };
 }
 
 // Что видно сейчас и где, в CSS px окна — для проверок касаниями.
@@ -287,7 +276,7 @@ function cueSpots(){
     steam:!!(s && s.steam), corner:!!(cornerLift && cornerLift.cue),
     flip:s && s.flip ? { from:c(s.flip.from), to:c(s.flip.to) } : null,
     take:s && s.take ? { at:c(s.take.at), from:c(s.take.from), to:c(s.take.to) } : null,
-    serve:s && s.serve ? { at:c(s.serve.at), from:c(s.serve.from), to:c(s.serve.to), aim:c(s.serve.aim), som:s.serve.som, pan:s.serve.pan } : null,
+    serve:s && s.serve ? { at:c(s.serve.at), from:c(s.serve.from), to:c(s.serve.to), aim:c(s.serve.aim), som:s.serve.som } : null,
     cut:s && s.cut ? { lines:s.cut.lines.map(q => ({ a:c(q.a), b:c(q.b), along:q.along })), knife:c(s.cut.knife) } : null };
 }
 
