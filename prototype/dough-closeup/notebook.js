@@ -337,6 +337,8 @@ function nbMark(g, sx, sy, to, x, y, u, answer){
   if(to === "som"){
     const face = answer === "nod" || answer === "crunch" ? answer : null;
     // облик мелками: та же Сом, что у стойки (crayonSom) — по плечи, лицо её ответа; иначе прежняя плоская метка
+    const art = typeof guestArtHead === "function" ? guestArtHead(face === "crunch" ? 4 : face === "nod" ? 3 : 1) : null;
+    if(art){ const H = 38*u, W = H*1.1; g.drawImage(art, (x - W/2)*sx, (y - 16*u)*sy, W*sx, H*sy); return; }   // сборка 119: голова с картинки Draw Things
     if(typeof guestCrayon === "function" && guestCrayon() && g.getTransform){
       const t = g.getTransform(), k = Math.hypot(t.a, t.b) || 1, H = 38*u, W = H*1.1;
       const im = crayonSom(face === "crunch" ? 4 : face === "nod" ? 3 : 1, Math.max(8, Math.round(W*sx*k/4)*4), 0, 0);

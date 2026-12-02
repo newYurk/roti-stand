@@ -164,7 +164,29 @@ function nightSpots(){
 // #114: в облике мелками подложка — тёмно-палевая (NIGHT_EDGE, контур темнее шерсти, а не чёрная наклейка) и лежит
 // под псом всегда, на NIGHT_EDGE_PX шире (sil — число): палевый пёс на стали без контура сливался со столом.
 const NIGHT_EDGE = "#7a5230", NIGHT_EDGE_PX = 1.3;
+// Сборка 119: пёс — картинки Draw Things (dog/dog-1 спит, dog-2 сидит и ждёт, dog-3 ест; все мордой к миске,
+// как сделаны — guest/ART.md), когда облик мелками и не ?look=code. Чёрный контур у картинки свой — подложка не нужна.
+// Высота позы — доля ширины рамки пса: сидящий выше лежащего, но левее миски и ниже доски.
+const NIGHT_ART_FILES = [1, 2, 3].map(i => `dog/dog-${i}.png?v=119`);
+const NIGHT_ART = { w:[1.0, 0.72, 1.0], dy:0.10 };          // ширина позы в долях рамки; на сколько её низ ниже рамки (тень у лап)
+const nArt = [];
+function nightArtReady(){
+  if(typeof crayonArt !== "function" || !crayonArt()) return false;
+  if(!nArt.length && typeof Image !== "undefined") for(const f of NIGHT_ART_FILES){ const im = new Image(); im.src = f; nArt.push(im); }
+  return nArt.length === 3 && nArt.every(im => im.complete && im.naturalWidth > 0);
+}
+// Где картинка позы (пиксели холста): левый край — край рамки, низ — низ рамки (+ тень).
+function nightArtRect(G, pose){
+  const B = nightDogBox(G), im = nArt[pose], w = B.w*NIGHT_ART.w[pose], h = w*im.naturalHeight/im.naturalWidth;
+  const y1 = B.y1 + B.h*NIGHT_ART.dy;
+  return { im, x:B.x0, y:y1 - h, w, h, head:{ x:B.x0 + w*(pose === 1 ? 0.72 : 0.80), y:y1 - h*(pose === 1 ? 0.85 : 0.55) } };
+}
 function nightDogDraw(g, sx, sy, G, sil){
+  if(nightArtReady()){
+    if(sil) return;                                         // у картинки свой контур: подложки-силуэта нет
+    const A = nightArtRect(G, nightDogPose());
+    g.drawImage(A.im, A.x*sx, A.y*sy, A.w*sx, A.h*sy); return;
+  }
   const B = nightDogBox(G), pose = nightDogPose(), grow = sil ? (sil === true ? NIGHT_SIL : sil)*G.u : 0;
   const X = nx => (B.x0 + nx*B.w)*sx, Y = ny => (B.y0 + ny*B.h)*sy, RX = n => Math.max(.5, (n*B.w + grow)*sx), RY = n => Math.max(.5, (n*B.h + grow)*sy);
   // сборка 104: в облике мелками — рваный край, штрих и контур (crayon.js), шерсть — палевая уличного пса из макета H
@@ -220,7 +242,7 @@ function nightDogDraw(g, sx, sy, G, sil){
 // evening.js зовёт это в нижнем слое после миски: тесто на столе ложится поверх пса.
 function nightDrawUnder(g, sx, sy, G){
   if(eveDev) return;
-  if(typeof crayonOn !== "undefined" && crayonOn){         // #114: земля под псом (тень штрихом) и контур-подложка
+  if(typeof crayonOn !== "undefined" && crayonOn && !nightArtReady()){   // #114: земля под псом (тень штрихом) и контур-подложка
     const B = nightDogBox(G);
     if(typeof crayonShadow === "function") crayonShadow(g, (B.x0 + B.w*0.54)*sx, (B.y0 + B.h*0.94)*sy, B.w*0.58*sx, B.h*0.17*sy);
     nightDogDraw(g, sx, sy, G, NIGHT_EDGE_PX);
