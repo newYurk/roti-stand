@@ -27,6 +27,7 @@ const SHELF_KNOCK_EARLY_S = 0.01;            // и стучит сразу (об
 const SHELF_JAR_HAND_S = 3;                  // сколько пустая банка у неё в руке, прежде чем встать на полку
 const SHELF_CELL = 30, SHELF_HIT = 22;       // CSS px: шаг вещей на полке и запас касания по сторонам
 const SHELF_W = 82;                          // доска полки: три места с шагом 30 (у гостьи без этого файла она 74)
+const SHELF_ARC = 34;                        // CSS px: на столько дуга полёта подарка поднимается над прямой (сборка 118)
 const SHELF_FLIGHT_S = 0.6;                  // сколько подарок Сом летит от неё до полки (одно прямое движение)
 const SHELF_TINT = { fill:"#a8402c", rim:"rgba(29,21,14,0.55)" };   // полоса варенья: цвет банки
 const SHELF_GLASS = "#8b7f6e", SHELF_LID = "#d9d2c0", SHELF_LABEL = "#e8dcc0", SHELF_RED = "#a8402c", SHELF_YELLOW = "#e3c04a", SHELF_MARK = "#3a2c1e";
@@ -91,7 +92,7 @@ function shelfNewEvening(from, wasOver){
 }
 // Подарок Сом ложится на полку (guest.js зовёт из guestServe): тот же вид пополняется до полного.
 // Запас пишется сразу (перезагрузка посреди полёта подарок не теряет), а сам предмет одним прямым
-// движением за SHELF_FLIGHT_S едет от неё (guestSlot) к своему месту на полке — без дуг и свечения.
+// движением за SHELF_FLIGHT_S едет от неё (guestSlot) к своему месту на полке — дугой (сборка 118), без свечения.
 function shelfGift(gift){
   if(gift !== "bananas" && gift !== "jam") return;
   let from = null, to = null;
@@ -335,7 +336,9 @@ function shelfDraw(g, sx, sy, G){
   if(SHF.empty) shelfJarDraw(g, sx, sy, S.empty.x, S.empty.y, u, 0, false, false);
   if(sTravel){                                             // сам подарок ещё в полёте
     const k = Math.min(1, sTravel.t/sTravel.dur);
-    const px = sTravel.from.x + (sTravel.to.x - sTravel.from.x)*k, py = sTravel.from.y + (sTravel.to.y - sTravel.from.y)*k;
+    // сборка 118 (свежий глаз: «бананы на полке появились молча»): не прямо, а дугой вверх — видно, что это она отдала
+    const e = k*k*(3 - 2*k), px = sTravel.from.x + (sTravel.to.x - sTravel.from.x)*e;
+    const py = sTravel.from.y + (sTravel.to.y - sTravel.from.y)*e - Math.sin(e*Math.PI)*SHELF_ARC*u;
     if(sTravel.gift === "bananas") shelfBunchDraw(g, sx, sy, px, py, u, SHELF_BANANAS);
     else shelfJarDraw(g, sx, sy, px, py, u, SHELF_JAM, false, true);
   }

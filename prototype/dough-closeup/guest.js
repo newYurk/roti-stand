@@ -467,16 +467,19 @@ function guestLeaving(g, sx, sy, G){
 function guestFigure(g, sx, sy, G){
   const pic = guestPic(); if(!pic) return;
   const S = guestSlot(G), dy = guestPicRect(G, S, pic).dy;
+  // сборка 118 (свежий глаз 02.12: «Сом всё время хмурится — я что-то делаю не так»): сердитое лицо — только на сам стук;
+  // между стуками (guestUrging) она ждёт с лицом картинки 1, поза и счёт прежние (guestPic по-прежнему 2)
+  const face = pic === 2 && !(gKnock > 0) ? 1 : pic;
   g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
   if(guestPictures()){
-    const im = guestImg(pic, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
+    const im = guestImg(face, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
     const turn = guestHeadTurn(), x0 = S.x0 + (S.w - w)/2, y0 = S.y0 + S.h - h + dy + (pic === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0);
     if(gHead > 0) guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn);   // «нет»: качается голова, плечи стоят
     else {                                                 // вслед роти на стойке: картинка чуть сжимается и уходит в сторону
       const w2 = w*(1 - 0.07*Math.abs(turn));
       g.drawImage(im, (S.x0 + (S.w - w2)/2 + turn*0.05*S.w)*sx, y0*sy, w2*sx, h*sy);
     }
-  } else guestPlaceholder(g, sx, sy, S, dy, pic, guestHeadTurn(), guestGaze(G, S));
+  } else guestPlaceholder(g, sx, sy, S, dy, face, guestHeadTurn(), guestGaze(G, S));
   if(pic === 1 && typeof shelfSomJar === "function" && shelfSomJar()) guestJar(g, sx, sy, S, dy);
   g.restore();
 }

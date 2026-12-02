@@ -14,12 +14,15 @@
    — роти на доске, не нарезан: намеченные пунктиром резы от края до края (один вдоль, два поперёк; сделанный
      рез свою линию снимает) и, пока нет ни одного реза, нож справа от доски у конца линии «вдоль»;
    — роти нарезан и лежит на лотке: кольцо на его середине (там его берут) и пунктирная дуга вверх — к тёте Сом,
-     если она ждёт роти, иначе к стойке. Конец дуги — там, где окажется САМ роти: в руке он идёт впереди пальца
+     если она ждёт роти, к псу, если ждёт он (сборка 118), иначе к стойке. Конец дуги — там, где окажется САМ роти: в руке он идёт впереди пальца
      (stand.js: serveAim) и висит над прицелом на CARRY_ABOVE_CSS, так что палец остаётся ниже конца дуги.
    Все места считаются от самого роти (dish.hull, dishPose) и от мест вечера (eveGeo): тава, стол и доска
    переедут — подсказки переедут вместе с ними. Чисел механики здесь нет. */
 
 const CUE_MS = 2500;              // простой до подсказки, мс: как у кольца (EVE_RING_MS)
+// Сборка 118 (свежий глаз 02.12: «когда снимать — непонятно», «на доске пусто»): «готово — снимай» и намеченные резы
+// проступают почти сразу — палец отпущен на CUE_FAST_MS, а не после простоя CUE_MS: это ответ на «что дальше», а не напоминание.
+const CUE_FAST_MS = 450;
 const CUE_IN_S = 0.6;             // подсказка проступает за столько секунд; уходит сразу
 const CUE_CHALK = "#fff6dc", CUE_SHADE = "#4a2c1a";   // мел и его тёмный край: штрих читается и на стали, и на светлом столе утра, и на тесте
 // Слова служебной строки, которые в облике мелками заменены рисунком (начало строки). В режиме стенда они остаются.
@@ -43,12 +46,12 @@ function cueWants(){
   if(typeof postcardOpen === "function" && postcardOpen()) return null;
   const sheet = eveEl("radioSheet"); if(sheet && !sheet.hidden) return null;
   if(!dish || !dish.hull || dish.hull.length < 3 || dishGesture || dishFlight || dishMove || dishTwist || dishBack) return null;
-  const now = performance.now();
-  if(cueFingers > 0 || cueMouse || now - Math.max(cueAt, eveIdleAt) < CUE_MS) return null;
+  const now = performance.now(), idle = now - Math.max(cueAt, eveIdleAt);
+  if(cueFingers > 0 || cueMouse || idle < CUE_FAST_MS) return null;
   if(dish.mode === "cut"){
     if(!dish.cutBounds) return null;
-    if(!cutEnough()) return { cut:true };
-    return dish.tray && dish.cutCenter ? { serve:true } : null;      // нарезан и съехал на лоток: неси
+    if(!cutEnough()) return { cut:true };                            // сборка 118: резы — сразу, как роти лёг на доску
+    return idle >= CUE_MS && dish.tray && dish.cutCenter ? { serve:true } : null;      // нарезан и съехал на лоток: неси
   }
   if(dish.mode !== "fold" || phase !== "PAN" || !dish.thermal || !envelopeDone()) return null;
   if(now - cueFry.at > 250 || cueFry.faces !== dish.faces){
@@ -56,7 +59,8 @@ function cueWants(){
     const take = v === "crunch";                                     // #119: горелого нет — снимать зовёт только хруст
     cueFry = { at:now, faces:dish.faces, v:{ steam:true, take, flip:!take && fryStep(b) >= 2 && fryStep(t) < 2 } };
   }
-  return cueFry.v;
+  if(cueFry.v.take) return cueFry.v;                                 // сборка 118: «готово» — сразу, уголок уже не зовёт
+  return idle >= CUE_MS ? cueFry.v : null;
 }
 function cueFade(key, on, now){
   if(!on){ delete cueSeen[key]; return 0; }
@@ -253,12 +257,16 @@ function cueServePath(G, c, B, u){
     && GST.answers.length < 2 && typeof guestSlot === "function";
   let aim;
   if(som){ const Sl = guestSlot(G); aim = { x:Sl.x0 + Sl.w/2, y:Math.max(Sl.y0 + Sl.h*0.6, Math.min(Sl.y0 + Sl.h*0.9, Sl.zone.y1 - 14*u)) }; }
+  else if(typeof nightDogWaiting === "function" && nightDogWaiting() && typeof nightDogBox === "function"){
+    const D = nightDogBox(G); aim = { x:(D.x0 + D.x1)/2, y:(D.y0 + D.y1)/2 };      // сборка 118: третье роти — псу, он ждёт
+  }
   else { const C = G.counter; aim = { x:(c.x + (C.x0 + C.x1)/2)/2, y:(C.y0 + C.y1)/2 }; }
   const lift = (typeof CARRY_ABOVE_CSS !== "undefined" ? CARRY_ABOVE_CSS : 40)*u;
   const tip = { x:aim.x, y:Math.max(6*u, aim.y - lift) };
   const ring = { x:c.x, y:c.y, rx:Math.min(22*u, (B.x1 - B.x0)*0.22), ry:Math.min(14*u, (B.y1 - B.y0)*0.24) };
   // дуга: выходит из-над кольца вверх и выгибается наружу (от середины кадра), к концу — прямо на цель
-  const from = { x:c.x, y:c.y - ring.ry - 9*u }, side = c.x >= G.W/2 ? 1 : -1;
+  const down = tip.y > c.y;                                         // к псу дуга идёт вниз — выходит из-под кольца
+  const from = { x:c.x, y:down ? c.y + ring.ry + 9*u : c.y - ring.ry - 9*u }, side = c.x >= G.W/2 ? 1 : -1;
   const ctl = { x:(side > 0 ? Math.max(from.x, tip.x) : Math.min(from.x, tip.x)) + side*40*u, y:(from.y + tip.y)/2 - 0.15*(from.y - tip.y) };
   const pts = [];
   for(let i=0;i<=14;i++){
