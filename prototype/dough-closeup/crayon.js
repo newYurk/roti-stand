@@ -17,11 +17,28 @@ const CRAYON_V = "2026-12-01-b105";
 let crayonOn = false, crayonPhase = "evening", crayonBand = null, crayonTableImg = null, crayonTablePat = null, crayonTooth = null, crayonToothPat = null;
 
 function crayonHour(){
-  try { const h = parseFloat(new URLSearchParams(location.search).get("h")); if(isFinite(h)) return h; } catch(e) {}
+  try {
+    const q = new URLSearchParams(location.search).get("h");
+    if(q === "next") return crayonNextHour();
+    const h = parseFloat(q); if(isFinite(h)) return h;
+  } catch(e) {}
   const d = new Date(); return d.getHours() + d.getMinutes()/60;
 }
 // Те же границы, что в макете H: до 5 — глубокая ночь, до 11 — утро, до 16 — день, до 19:30 — вечер, дальше ночь.
 function crayonPhaseOf(h){ h = ((h%24)+24)%24; return h<5 ? "deep" : h<11 ? "morning" : h<16 ? "day" : h<19.5 ? "evening" : "night"; }
+const CRAYON_ORDER = ["deep", "morning", "day", "evening", "night"], CRAYON_START = { deep:0, morning:5, day:11, evening:16, night:19.5 };
+function crayonNextPhase(p){ return CRAYON_ORDER[(CRAYON_ORDER.indexOf(p) + 1) % CRAYON_ORDER.length]; }
+// Для проверок (тесто на часть дня, evening.js): ?h=next — час, когда начинается часть дня, следующая за той, чей
+// запас теста записан в сохранении (roti_evening.day = "дата|фаза"); без записи — следующая за настоящей. Считается
+// один раз при открытии: каждая перезагрузка с ?h=next шагает на одну часть дня вперёд.
+let crayonNextH = null;
+function crayonNextHour(){
+  if(crayonNextH !== null) return crayonNextH;
+  let p = null;
+  try { const s = JSON.parse(localStorage.getItem("roti_evening") || "null"); if(s && typeof s.day === "string") p = s.day.split("|")[1]; } catch(e) {}
+  if(!CRAYON_START.hasOwnProperty(p)){ const d = new Date(); p = crayonPhaseOf(d.getHours() + d.getMinutes()/60); }
+  return crayonNextH = CRAYON_START[crayonNextPhase(p)] + 0.25;
+}
 
 function crayonWanted(){
   try {

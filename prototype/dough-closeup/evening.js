@@ -21,7 +21,12 @@
    nightTook, nightUpdate, nightDrawUnder, nightDrawOver, nightDraw, nightReset, nightState, nightExport.
    С ним строка «вечер окончен» пустая: конец вечера показывает ночной кадр.
    Полка и номер вечера (shelf.js, шаг 5 v0) — после ночи; их зовут под typeof: shelfNewEvening, shelfDown, shelfUp,
-   shelfUpdate, shelfLive, shelfState, shelfExport. Сохранение несёт n (номер вечера) и shelf. */
+   shelfUpdate, shelfLive, shelfState, shelfExport. Сохранение несёт n (номер вечера) и shelf.
+   ТЕСТО НА ЧАСТЬ ДНЯ (решение 01.12, п. 1; #117): три шарика — запас одной части дня (фазы crayon.js: глубокая ночь,
+   утро, день, вечер, ночь). Кончились — тележка закрыта до следующей части дня (или того же часа завтра): крышка
+   на таве, открытки на верёвке, миска под крышкой и мелом знак, когда тесто вернётся. Новая часть дня приносит
+   свежий запас сама — и на открытой странице, и при запуске. Сохранение несёт day = "дата|фаза" (eveDay). Часов
+   нет без crayon.js (проверки в Node) — там прежний круг: ком в ночном кадре начинает следующий вечер сразу. */
 
 const EVE_KEY = "roti_evening", EVE_VERSION = 1, EVE_BALLS = 3;
 const EVE_WAKE_IDLE_MS = 5*60*1000; // экран держится включённым столько после последнего касания или события вечера
@@ -45,7 +50,9 @@ let eveNbRaw = null;                // сохранённая тетрадь, п
 let eveShelfRaw = null;             // сохранённая полка и номер вечера, пока shelf.js ещё не загрузился
 let eveNightRaw = null;             // сохранённые пёс и ночной кадр, пока night.js ещё не загрузился
 let eveServePt = null;              // где отпущен роти (client px): гость смотрит, над ним ли
-let eveSwing = { a:0, t:0, wait:EVE_SWING_FIRST, n:0 };   // качание негорящей лампы: размах, возраст, до следующего, счётчик (для проверок)
+let eveSwing = { a:0, t:0, wait:EVE_SWING_FIRST, n:0 };
+let eveDay = null;                  // часть дня, к которой относится запас: "ГГГГ-ММ-ДД|фаза" (ставится лампой и крышкой)
+let eveDayFirst = true, eveDayAt = -1e9, eveNod = 0;   // первая сверка после запуска; когда сверяли; знак часа кивает (с)   // качание негорящей лампы: размах, возраст, до следующего, счётчик (для проверок)
 const eveRoot = document.documentElement || document.body;
 const eveEl = id => document.getElementById(id);
 
@@ -64,6 +71,8 @@ function eveLoad(){
     if(s.notebook && typeof s.notebook === "object") eveNbRaw = s.notebook;
     if(s.night && typeof s.night === "object") eveNightRaw = s.night;
     if(s.shelf && typeof s.shelf === "object") eveShelfRaw = s.shelf;
+    // сохранение до сборки «тесто на часть дня» части дня не знает — берём её из времени последней записи
+    eveDay = typeof s.day === "string" ? s.day : (EVE.lamp || EVE.over) && s.ts ? eveDayFromTs(s.ts) : null;
   }catch(e){}
 }
 function eveStageNow(){
@@ -77,7 +86,7 @@ function eveSave(){
   const notebook = typeof notebookState === "function" ? notebookState() : eveNbRaw || undefined;
   const night = typeof nightState === "function" ? nightState() : eveNightRaw || undefined;
   const shelf = typeof shelfState === "function" ? shelfState() : eveShelfRaw || undefined;   // полка и номер вечера (shelf.js)
-  try{ localStorage.setItem(EVE_KEY, JSON.stringify({ ...EVE, n:shelf ? shelf.n : 1, stage:eveStage, events:eveEvents, guest, notebook, night, shelf, ts:new Date().toISOString() })); }catch(e){}
+  try{ localStorage.setItem(EVE_KEY, JSON.stringify({ ...EVE, n:shelf ? shelf.n : 1, day:eveDay || undefined, stage:eveStage, events:eveEvents, guest, notebook, night, shelf, ts:new Date().toISOString() })); }catch(e){}
   eveWakeSync();
 }
 function eveLog(event, extra){
@@ -89,7 +98,7 @@ function eveLog(event, extra){
   eveIdleAt = performance.now();
   eveSave();
 }
-function eveningExport(){ return { state:{ ...EVE, stage:eveStageNow() }, events:eveEvents, guest:typeof guestExport === "function" ? guestExport() : undefined,
+function eveningExport(){ return { state:{ ...EVE, stage:eveStageNow(), day:eveDay, closed:eveDayClosed() }, events:eveEvents, guest:typeof guestExport === "function" ? guestExport() : undefined,
   notebook:typeof notebookExport === "function" ? notebookExport() : undefined,
   night:typeof nightExport === "function" ? nightExport() : undefined,
   shelf:typeof shelfExport === "function" ? shelfExport() : undefined }; }
@@ -126,7 +135,8 @@ function eveSetDev(on){
 // ─────────────────────────── переходы вечера
 function eveLight(){
   if(EVE.lamp || EVE.over) return;
-  EVE.lamp = true; eveLog("lamp");
+  EVE.lamp = true; if(eveDayOn()) eveDay = eveDayKey();   // запас начат в этой части дня
+  eveLog("lamp");
   eveTakeBall();                    // первый шарик ложится на стол сам
 }
 function eveTakeBall(){
@@ -161,7 +171,8 @@ function eveSwingUpdate(dt){
 function eveLidHome(){ return EVE.lamp && !EVE.over && !EVE.lid && !EVE.ball && EVE.ballsLeft === 0; }
 function eveLidEnd(){
   EVE.lid = true; EVE.over = true; EVE.lamp = false; fryHold = true;
-  eveLog("lid-end"); eveHintRefresh();
+  if(eveDayOn()) eveDay = eveDayKey();                    // запас потрачен в этой части дня: тесто вернётся в следующей
+  eveLog("lid-end", eveDay ? { day:eveDay } : undefined); eveHintRefresh();
 }
 // Пауза нужна, только когда на таве что-то жарится: пустую таву накрывать незачем, а в конце вечера
 // (крышка ждёт на столе) крышка на таве читалась бы как «закрыто».
@@ -176,16 +187,51 @@ function eveLidOff(){
   EVE.lid = false; fryHold = false;
   eveLog("lid-off"); eveHintRefresh();
 }
+// from: "lump" — ком в ночном кадре (без часов), "day" — пришла новая часть дня, "radio" — тот же запас сначала.
+// Тетради и полке новая часть дня — то же, что ком: следующий вечер (страница закрыта, номер n растёт).
 function eveNewEvening(from){
-  const wasOver = EVE.over;
-  if(typeof notebookNewEvening === "function") notebookNewEvening(from, wasOver);
-  if(typeof shelfNewEvening === "function") shelfNewEvening(from, wasOver);   // до сброса гостьи: полке нужны вчерашние ответы
+  const wasOver = EVE.over, as = from === "day" ? "lump" : from, was = eveDay;
+  if(typeof notebookNewEvening === "function") notebookNewEvening(as, wasOver);
+  if(typeof shelfNewEvening === "function") shelfNewEvening(as, wasOver);   // до сброса гостьи: полке нужны вчерашние ответы
   EVE = eveFresh();
+  if(from !== "radio") eveDay = null;                      // радио начинает тот же запас: часть дня остаётся его
   eveGuestRaw = null; eveNightRaw = null;
   if(typeof guestReset === "function") guestReset();
   if(typeof nightReset === "function") nightReset();
-  eveLog("restart", { from });
+  eveLog("restart", from === "day" ? { from, was, now:eveDayKey() } : { from });
   eveApply();
+}
+
+// ─────────────────────────── тесто на часть дня (решение 01.12, п. 1; #117)
+// Часы — crayon.js (crayonHour с ?h=, crayonPhaseOf). Без него (проверки в Node) часов нет и всё по-старому.
+const EVE_DAY_CHECK_MS = 1000;      // как часто сверять часть дня на открытой странице
+const EVE_NOD_S = 0.9;              // касание закрытой тележки: знак часа кивает
+function eveDayOn(){ return typeof crayonPhaseOf === "function" && typeof crayonHour === "function"; }
+function eveDayKeyAt(d, h){ const z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}|${crayonPhaseOf(h)}`; }
+function eveDayKey(){ return eveDayOn() ? eveDayKeyAt(new Date(), crayonHour()) : null; }
+function eveDayFromTs(ts){ const d = new Date(ts); return eveDayOn() && isFinite(d.getTime()) ? eveDayKeyAt(d, d.getHours() + d.getMinutes()/60) : null; }
+// Тележка закрыта: запас этой части дня потрачен. Пока так — миска под крышкой, тесто не приходит.
+function eveDayClosed(){ return eveDayOn() && EVE.over && !!eveDay && eveDay === eveDayKey(); }
+// Какая часть дня принесёт тесто: следующая за нынешней.
+function eveDayNextPhase(){ const k = eveDayKey(); return k && typeof crayonNextPhase === "function" ? crayonNextPhase(k.split("|")[1]) : null; }
+// Сверка части дня (eveningUpdate, раз в секунду). При запуске свежий запас приходит, если сохранённый — из другой
+// части дня (потрачен или брошен на середине: начатый шарик после перезагрузки и так начинается с кома). На открытой
+// странице — только когда тележка закрыта: смена часа посреди роти руки не прерывает (решение 23.11). Тетрадь,
+// открытка, радио или крышка в руке — подождать: новая часть дня не выдёргивает страницу из-под пальца.
+function eveDaySync(){
+  if(!eveDayOn() || eveDev) return;
+  const now = performance.now(), first = eveDayFirst;
+  if(!first && now - eveDayAt < EVE_DAY_CHECK_MS) return;
+  eveDayFirst = false; eveDayAt = now;
+  const key = eveDayKey();
+  if(!EVE.over){
+    if(!EVE.lamp) return;
+    if(!eveDay){ eveDay = key; return; }                   // начатый запас без записи части дня: он этой части
+    if(!first || eveDay === key) return;
+  } else if(eveDay === key) return;
+  const sheet = eveEl("radioSheet");
+  if(!first && (eveDrag || (sheet && !sheet.hidden) || (typeof notebookOpen === "function" && notebookOpen()) || (typeof postcardOpen === "function" && postcardOpen()))) return;
+  eveNewEvening("day");
 }
 
 // ─────────────────────────── раскладка (пиксели холста)
@@ -273,6 +319,11 @@ function eveningDown(id, cx, cy, t){
   if(typeof shelfDown === "function" && shelfDown(id, cx, cy)) return true;         // банка на полке (shelf.js)
   if(EVE.over){
     if(typeof postcardDown === "function" && postcardDown(id, cx, cy)) return true; // ночной кадр: тап по снимку — карточка роти (postcard.js)
+    if(eveDayOn()){                                        // тележка закрыта до следующей части дня: миска и знак только кивают
+      const S = eveDaySign(G);
+      if(eveInEllipse(p, G.bowl, G.bowl.rx*1.15, G.bowl.ry*1.6) || Math.hypot(p.x - S.x, p.y - S.y) <= S.r*1.8){ eveNod = EVE_NOD_S; eveLog("closed-tap", { day:eveDay }); }
+      return true;
+    }
     if(eveInEllipse(p, G.lump, G.lump.r*1.5, G.lump.r*1.5)) eveNewEvening("lump");
     return true;
   }
@@ -385,7 +436,7 @@ function eveRingAt(G){
   const sheet = eveEl("radioSheet"); if(sheet && !sheet.hidden) return null;
   if(performance.now() - eveIdleAt < EVE_RING_MS) return null;
   const B = G.bowl, bowl = { x:B.x, y:B.y, rx:B.rx*1.22, ry:B.ry*1.75 };
-  if(EVE.over) return { x:G.lump.x, y:G.lump.y, rx:G.lump.r*1.55, ry:G.lump.r*1.3 };
+  if(EVE.over) return eveDayOn() ? null : { x:G.lump.x, y:G.lump.y, rx:G.lump.r*1.55, ry:G.lump.r*1.3 };   // закрытая тележка ничего не ждёт
   if(!EVE.lamp) return bowl;
   if(EVE.lid || EVE.ball) return null;
   if(EVE.ballsLeft > 0) return bowl;
@@ -410,11 +461,66 @@ function eveRingDraw(g, sx, sy, R, u){
   g.restore();
 }
 
+// ─────────────────────────── знак часа мелом (закрытая тележка)
+// Над миской под крышкой — рисунок той части дня, что принесёт тесто: восход (утро), солнце с лучами (день),
+// закат в воду (вечер), месяц (ночь), месяц со звёздами (глубокая ночь). Без цифр и слов (решение 19.09).
+// От крышки миски к знаку — пунктир мелком, как стрелка кольца «тронь здесь»: «миска откроется тогда».
+function eveDaySign(G){ const r = G.lump.r*0.78; return { x:G.bowl.x, y:G.bowl.y - G.bowl.ry - r*2.1, r }; }
+function eveDaySignDraw(g, sx, sy, G, CR){
+  const ph = eveDayNextPhase(); if(!ph) return;
+  const S = eveDaySign(G), u = G.u, r = S.r;
+  const ink = CR && typeof CRAYON_PH !== "undefined" && CRAYON_PH[crayonPhase] && crayonPhase !== "morning" && crayonPhase !== "day" ? CRAYON_PH[crayonPhase].ink : CR ? "#3a2a24" : "#f3e6c8";
+  const sun = "#e9c25a", eve = "#e9733a", moon = "#f3e6c8";
+  const nod = eveNod > 0 ? 0.22*Math.sin((1 - eveNod/EVE_NOD_S)*Math.PI*3)*(eveNod/EVE_NOD_S) : 0;
+  const X = (dx, dy) => (S.x + dx*Math.cos(nod) - dy*Math.sin(nod))*sx, Y = (dx, dy) => (S.y + dx*Math.sin(nod) + dy*Math.cos(nod))*sy;
+  const line = (pts, w, col, a) => { g.globalAlpha = a == null ? 0.85 : a; g.strokeStyle = col || ink; g.lineWidth = Math.max(1.2, w*u*sx); g.beginPath();
+    pts.forEach(([a1, b1], i) => i ? g.lineTo(X(a1, b1), Y(a1, b1)) : g.moveTo(X(a1, b1), Y(a1, b1))); g.stroke(); };
+  const blob = (dx, dy, rr, col) => { g.globalAlpha = 1;
+    if(CR && typeof crayonBlob === "function") crayonBlob(g, X(dx, dy), Y(dx, dy), rr*sx, rr*sy, col);
+    else { g.fillStyle = col; g.beginPath(); g.ellipse(X(dx, dy), Y(dx, dy), rr*sx, rr*sy, 0, 0, Math.PI*2); g.fill(); } };
+  const rays = (n, a0, a1, r0, r1) => { for(let i=0;i<n;i++){ const a = a0 + (a1 - a0)*(n > 1 ? i/(n - 1) : 0.5); line([[Math.cos(a)*r0, Math.sin(a)*r0], [Math.cos(a)*r1, Math.sin(a)*r1]], 2.4); } };
+  const horizon = dy => line([[-r*1.55, dy], [-r*0.5, dy + r*0.04], [r*0.4, dy - r*0.03], [r*1.55, dy]], 2.6);
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
+  // пунктир от крышки миски к знаку
+  if(typeof g.setLineDash === "function"){ g.setLineDash([5*u*sx, 6*u*sx]); g.globalAlpha = 0.55; g.strokeStyle = ink; g.lineWidth = Math.max(1, 2*u*sx);
+    g.beginPath(); g.moveTo(S.x*sx, (G.bowl.y - G.bowl.ry*0.9)*sy); g.lineTo(S.x*sx, (S.y + r*1.15)*sy); g.stroke(); g.setLineDash([]); }
+  if(ph === "day"){ blob(0, 0, r*0.62, sun); rays(9, 0, Math.PI*2*8/9, r*0.85, r*1.25); }
+  else if(ph === "morning" || ph === "evening"){
+    // восход: полсолнца над водой, лучи вверх; закат: полсолнца ниже, тёплое, лучей нет — над водой лишь край
+    const dy = ph === "morning" ? r*0.25 : -r*0.05, R0 = r*0.66;
+    g.save(); g.beginPath(); g.rect(-1e4, -1e4, 3e4, Y(0, dy + r*0.12) + 1e4); g.clip();
+    blob(0, dy, R0, ph === "morning" ? sun : eve); g.restore();
+    if(ph === "morning") rays(5, -Math.PI*0.92, -Math.PI*0.08, R0 + r*0.22, R0 + r*0.6);
+    horizon(dy + r*0.12);
+    line([[-r*0.9, dy + r*0.42], [-r*0.2, dy + r*0.40]], 2, null, 0.6);   // рябь на воде
+    line([[r*0.1, dy + r*0.62], [r*0.8, dy + r*0.60]], 2, null, 0.6);
+  } else {
+    // месяц: круг без круга со сдвигом — рогами вправо; глубокая ночь — ещё две звезды
+    const d = 0.55, y0 = Math.sqrt(1 - d*d/4), t0 = Math.atan2(y0, d/2), n = 24, pts = [];
+    for(let i=0;i<=n;i++){ const a = t0 + (2*Math.PI - 2*t0)*i/n; pts.push([Math.cos(a), Math.sin(a)]); }
+    for(let i=0;i<=n;i++){ const a = Math.PI + t0 - 2*t0*i/n; pts.push([d + Math.cos(a), Math.sin(a)]); }
+    const R0 = r*0.8, rot = -0.35, P = typeof Path2D !== "undefined" ? new Path2D() : null;
+    const MX = (a, b) => X(R0*(a*Math.cos(rot) - b*Math.sin(rot)) - r*0.15, R0*(a*Math.sin(rot) + b*Math.cos(rot))), MY = (a, b) => Y(R0*(a*Math.cos(rot) - b*Math.sin(rot)) - r*0.15, R0*(a*Math.sin(rot) + b*Math.cos(rot)));
+    if(P){
+      pts.forEach(([a, b], i) => i ? P.lineTo(MX(a, b), MY(a, b)) : P.moveTo(MX(a, b), MY(a, b))); P.closePath();
+      g.globalAlpha = 1;
+      if(CR && typeof crayonFillPath === "function") crayonFillPath(g, P, moon, X(-R0, -R0), Y(-R0, -R0), 2*R0*sx, 2*R0*sy);
+      else { g.fillStyle = moon; g.fill(P); }
+    }
+    const star = (dx, dy, k) => { line([[dx - k, dy], [dx + k, dy]], 2.2); line([[dx, dy - k], [dx, dy + k]], 2.2); };
+    star(r*0.95, -r*0.55, r*0.2);
+    if(ph === "deep"){ star(r*0.7, r*0.55, r*0.14); star(-r*1.2, -r*0.75, r*0.12); }
+  }
+  g.restore();
+}
+
 // ─────────────────────────── кадр
 function eveningUpdate(dt){
   if(eveDev) return;
   if(frameOn) setFrame("");                                // рамы-картинки — прибор стенда; вечер идёт на своём столе
   eveSwingUpdate(dt);
+  eveDaySync();                                            // новая часть дня — новый запас теста
+  if(eveNod > 0) eveNod = Math.max(0, eveNod - dt);
   if(eveStageNow() !== eveStage) eveSave();                // шаг сменился — сохранить
   if(typeof guestUpdate === "function") guestUpdate(dt);
   if(typeof notebookUpdate === "function") notebookUpdate(dt);
@@ -486,6 +592,11 @@ function eveningDraw(g, sx, sy, layer){
     ell(B, B.rx, B.ry, K("bowlRim", "#8b7f6e"));
     ell({ x:B.x, y:B.y - 2*u }, B.rx*0.88, B.ry*0.80, K("bowlIn", "#1d150e"));
     for(let i=0;i<EVE.ballsLeft;i++) ell({ x:B.x + (i - 1)*30*u, y:B.y - 4*u }, 13*u, 12*u, K("ball", "#f0e0b0"));
+    if(EVE.over && eveDayOn()){                            // тележка закрыта: пустая миска под крышкой, как тава
+      ell({ x:B.x, y:B.y - 3*u }, B.rx*0.97, B.ry*0.92, K("lidRim", "#2a2622"));
+      ell({ x:B.x, y:B.y - 5*u }, B.rx*0.90, B.ry*0.78, K("lidTop", "#5d564b"));
+      ell({ x:B.x, y:B.y - 5*u - B.ry*0.22 }, B.rx*0.15, B.ry*0.30, K("lidKnob", "#2a2622"));
+    }
     if(typeof nightDrawUnder === "function") nightDrawUnder(g, sx, sy, G);   // пёс под тележкой, слева от миски
     return;
   }
@@ -500,7 +611,7 @@ function eveningDraw(g, sx, sy, layer){
   }
   // вечер окончен: ком теста на столе — касание начинает следующий вечер. Сборка 94: ком лежит под сумерками
   // вместе со столом (ревью 18.11, п. 6) — яркий шарик при пустой миске читался недоделанным действием.
-  if(EVE.over) ell(G.lump, G.lump.r, G.lump.r*0.8, K("lump", "#f0e0b0"));
+  if(EVE.over && !eveDayOn()) ell(G.lump, G.lump.r, G.lump.r*0.8, K("lump", "#f0e0b0"));   // с часами кома нет: тесто придёт само
   // лампа не горит — тележка в сумерках: один плоский тёмный слой, без градиента
   // сборка 103: в облике мелками сумерки зависят от часа — днём лампа почти не нужна, ночью без неё темно
   // сборка 105: в облике мелками сумерки ложатся на весь кадр — раньше они начинались с ровной линии посреди неба
@@ -527,6 +638,7 @@ function eveningDraw(g, sx, sy, layer){
   bulb();
   }
   g.restore();
+  if(EVE.over && eveDayOn()) eveDaySignDraw(g, sx, sy, G, CR);   // знак мелом: когда вернётся тесто — поверх сумерек
   { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
   if(typeof cueDraw === "function") cueDraw(g, sx, sy, G);            // подсказки без слов: жарка, переворот, нарезка (cues.js, #118)
   if(typeof nightDraw === "function") nightDraw(g, sx, sy, G);         // ночной кадр: снимки вечера над стойкой
