@@ -601,6 +601,51 @@ test('F7', 'build 95 — margarine is visible: a touch leaves a dent (at most 7)
   return { summary: out.join(' · ') };
 });
 
+test('F8', 'build 121 — the lifted corner of the cue is the edge: while cues.js holds the corner up (cornerLift.cue), a slow drag that starts on the corner toward the table is never a carry — the corner lifts and drops («почти», flip-almost), the roti stays on the tava; a fast flick from there turns it; with no cue the same start is the middle (a carry). The filling line is honest: no bananas — «коснись середины — начинка»; a tap when nothing more lands — «начинка есть — заверни края»', () => {
+  const out = [];
+  const cue = h => {   // what cueCorner(true) in cues.js does (cues.js is not loaded in Node)
+    h.run(`(()=>{let V=null,b=-Infinity;for(const p of dish.hull){const s=p.x+p.y;if(s>b){b=s;V=p;}}const c=dishCentroid(),R=Math.hypot(c.x-V.x,c.y-V.y);
+      cornerLift={a:{x:V.x,y:V.y},n:{x:(c.x-V.x)/R,y:(c.y-V.y)/R},R,t0:performance.now(),up:null,cue:true};})()`);
+    h.frames(20);
+  };
+  const capMid = h => h.J('(()=>{const C=cornerLiftCap(),c=dishCentroid(),L=Math.hypot(c.x-C.V.x,c.y-C.V.y);const m={x:C.V.x+(c.x-C.V.x)/L*C.leg*0.82,y:C.V.y+(c.y-C.V.y)/L*C.leg*0.82};return {c:__harness.dishToClient(m),onCue:cornerCueAt(m)}})()');   // by the corner, 0.82 of its leg in: without the cue this is already the middle (deeper than ENVELOPE_EDGE)
+  const dragTo = (h, a, q, v) => {
+    const L = Math.hypot(q.x - a.x, q.y - a.y), ux = (q.x - a.x) / L, uy = (q.y - a.y) / L, steps = Math.ceil(L / (v / 60)), pts = [{ x: a.x, y: a.y, t: 0 }];
+    for (let i = 1; i <= steps; i++) pts.push({ x: a.x + ux * v * i / 60, y: a.y + uy * v * i / 60, t: 120 + i * 1000 / 60 });
+    pts.push({ ...pts.at(-1), t: pts.at(-1).t + 1 }); drive(h, pts, { settle: 0 });
+  };
+  // with the cue: slow drag from the corner to the table — «почти», the roti stays on the tava
+  const h = guest(); fried(h); cue(h);
+  const m = capMid(h); assert.equal(m.onCue, true, 'the point is on the lifted corner');
+  const w = h.spots().work;
+  dragTo(h, m.c, { x: w.x, y: w.y }, 220);
+  let r = lastPan(h);
+  assert.equal(r.outcome, 'flip-almost', `slow drag from the cue corner: «почти» (was a carry), got ${r.outcome}`);
+  h.frames(40);
+  assert.equal(h.run('dish.mode'), 'fold'); assert.equal(h.run('phase'), 'PAN', 'still on the tava'); assert.equal(h.run('dish.flips'), 0);
+  assert.notEqual(live(h), 'неси дальше — на стол'); assert.notEqual(live(h), 'на стол — бери за середину');
+  out.push(`slow from corner → ${r.outcome}`);
+  // with the cue: a fast flick from the corner, outward — a flip
+  cue(h); const m2 = capMid(h), e = h.J('(()=>{const b=dishBounds();return __harness.dishToClient({x:b.right+0.6,y:b.bottom+0.3})})()');
+  dragTo(h, m2.c, e, 900); h.frames(60);
+  r = lastPan(h); assert.equal(r.outcome, 'flip', `fast flick from the cue corner: a flip, got ${r.outcome}`); assert.equal(h.run('dish.flips'), 1);
+  out.push(`fast from corner → ${r.outcome}`);
+  // without the cue the same deep point is the middle: a carry to the table, as before
+  const k = guest(); fried(k); cue(k); const m3 = capMid(k); k.run('cornerLift=null');
+  dragTo(k, m3.c, { x: w.x, y: w.y }, 220); k.frames(60);
+  r = lastPan(k); out.push(`same start, no cue → ${r.outcome}`);
+  assert.ok(r.outcome === 'remove' || r.outcome === 'carry-back' || r.outcome === 'carry-refused', `no cue: the middle carries (${r.outcome})`);
+  // the filling line: no bananas → «начинка»; a tap when nothing more lands → «начинка есть — заверни края»
+  const g = guest(); g.run('globalThis.__cpb=canPlaceBanana;canPlaceBanana=()=>false'); light(g); onPan(g);
+  assert.equal(live(g), 'коснись середины — начинка', 'no bananas: the line does not promise a banana');
+  tap(g, g.spots().pan); assert.equal(g.J('dish.filling.some(q=>q.kind==="egg")'), true, 'the egg lands');
+  tap(g, g.spots().pan); assert.equal(live(g), 'начинка есть — заверни края', 'a tap with nothing more to lay: the line says what next');
+  for (const t of ['коснись середины — начинка', 'начинка есть — заверни края']) assert.ok(t.length <= g.run('LINE_MAX') && !/яйц/.test(t), `short and no egg word: ${t}`);
+  const b = guest(); light(b); onPan(b); assert.equal(live(b), 'коснись середины — ляжет банан', 'with bananas: the banana line as before');
+  assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []); assert.deepEqual(g.errors, []);
+  return { summary: out.join(' · ') };
+});
+
 const passed = results.filter(r => r.status === 'PASS').length;
 console.log(`\nfrying: ${passed}/${results.length} passed`);
 try {

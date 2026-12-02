@@ -336,6 +336,7 @@ function eveningDown(id, cx, cy, t){
     else eveSwingStart(EVE_SWING_TAP);                     // тап в темноте: лампа качнулась — «начни с меня»
     return true;
   }
+  if(typeof clarityGoalTap === "function" && clarityGoalTap(G, p)) return true;   // сборка 121: облако Сом или лампа — вывеска цели снова
   const lid = eveLidAt(G);
   if(lid && !eveDrag && eveInEllipse(p, lid, G.lidR, G.lidR*TILT)){
     eveDrag = { id, x:lid.x, y:lid.y, dx:lid.x - p.x, dy:lid.y - p.y };

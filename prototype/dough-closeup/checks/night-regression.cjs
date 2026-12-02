@@ -555,6 +555,36 @@ test('D10', 'build 118: once Som has her two the dog waits for the third with th
   return { summary: out.join(' · ') };
 });
 
+test('D11', 'build 121: a tap on the lamp (or Som\'s cloud) brings the goal sign back for 3 s, the dog\'s cloud does not; once the third roti is given, the lid wears a paper «Закрыто» on screen until night', () => {
+  const out = [];
+  for (const [w, hh] of [[390, 844], [375, 667]]) {
+    const h = night({ w, hh, storage: saveAt(2) });
+    vm.runInContext(clarityScript.src, h.context, { filename: clarityScript.file, timeout: 10000 });
+    h.tick(2, 1 / 60, true);
+    assert.equal(h.J('claritySpots().goal'), false, 'no goal sign mid-evening');
+    const D = h.J('claritySpots().dog'); assert.ok(D, 'the dog cloud is drawn');
+    tap(h, { x: D.x, y: D.y }); h.tick(2, 1 / 60, true);
+    assert.equal(h.J('claritySpots().goalAgain'), false, 'the dog cloud is not a target (on a short screen it lies by the board: the tap ate a cut)');
+    const lamp = h.J('(()=>{const G=eveGeo(),r=cv.getBoundingClientRect(),k=r.width/cv.width;return {x:r.left+G.lamp.x*k,y:r.top+G.lamp.y*r.height/cv.height}})()');
+    tap(h, lamp); h.tick(2, 1 / 60, true);
+    const S = h.J('claritySpots()');
+    assert.equal(S.goalAgain, true, 'tap on the lamp: the goal is back'); assert.equal(S.goal, true);
+    assert.ok(S.goalBox && S.goalBox.x >= 0 && S.goalBox.x + S.goalBox.w <= w, `the sign is on screen (${JSON.stringify(S.goalBox)})`);
+    sec(h, 3.1); assert.equal(h.J('claritySpots().goal'), false, 'gone after 3 s');
+    assert.equal(h.run('clarityLidOn()'), false, 'no «Закрыто» while a ball is in work');
+    onPan(h); finish(h); serve(h); sec(h, 1);
+    assert.equal(h.run('EVE.ballsLeft'), 0); h.tick(2, 1 / 60, true);
+    const L = h.J('claritySpots()');
+    assert.equal(L.lid, true, 'the third roti is given: «Закрыто» on the lid');
+    assert.ok(L.lidBox && L.lidBox.x >= 0 && L.lidBox.x + L.lidBox.w <= w && L.lidBox.y > 0 && L.lidBox.y + L.lidBox.h <= hh, `the sign is on screen (${JSON.stringify(L.lidBox)})`);
+    endEvening(h); h.frames(3); h.tick(2, 1 / 60, true);
+    assert.equal(h.run('clarityLidOn()'), false, 'night: the lid sign is gone (the closed-cart label takes over)');
+    assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);
+    out.push(`${w}×${hh}: goal ${Math.round(S.goalBox.w)} px; «Закрыто» ${Math.round(L.lidBox.w)}×${Math.round(L.lidBox.h)} at ${Math.round(L.lidBox.x)},${Math.round(L.lidBox.y)}`);
+  }
+  return { summary: out.join(' · ') };
+});
+
 const passed = results.filter(r => r.status === 'PASS').length;
 console.log(`\nnight: ${passed}/${results.length} passed`);
 try {
