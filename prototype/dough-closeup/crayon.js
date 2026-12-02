@@ -184,6 +184,29 @@ function crayonAwning(g, sx, sy, G){
 }
 // Пока лампа не горит, кадр под небом приглушён (вечерняя механика «тронь лампу»). Днём слабее, ночью сильнее.
 function crayonDim(){ return crayonOn ? { morning:0.14, day:0.10, evening:0.32, night:0.50, deep:0.55 }[crayonPhase] : 0.55; }
+// ─────────────── Тёплый свет лампы (сборка 120, по образам Draw Things runs/dt/screens.jpg): горящая лампа льёт тёплое
+// пятно на стойку и Сом и чуть-чуть на верх тавы. Сила — по часу: вечером и ночью видно, утром и днём почти нет.
+// Цвет роти на таве — это игра (по нему видно прожарку), поэтому ниже стойки пятно не сильнее CRAYON_GLOW.pan.
+// Режим наложения «screen»: тёмное светлеет, светлое почти не меняется — тень не заливается рыжим.
+const CRAYON_GLOW = { top:0.42, pan:0.07, rTop:0.50, rPan:0.62, wide:1.7, col:"255,196,120",
+  k:{ morning:0.12, day:0, evening:0.75, night:1, deep:1 } };
+function crayonGlowK(){ return crayonOn && typeof EVE !== "undefined" && EVE.lamp && !EVE.over ? CRAYON_GLOW.k[crayonPhase] || 0 : 0; }
+function crayonGlow(g, sx, sy, G, swing){
+  const k = crayonGlowK(); if(k <= 0) return null;
+  const L = G.lamp, by = L.y + L.s*0.42, bx = L.x - Math.sin(swing || 0)*by, X = bx*sx, Y = by*sy, cy = G.counter.y1*sy;
+  const spot = (a, r, y0, y1) => {                   // пятно вытянуто вширь (CRAYON_GLOW.wide): лампа сбоку, свет доходит до Сом
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r), q = CRAYON_GLOW.wide;
+    gr.addColorStop(0, `rgba(${CRAYON_GLOW.col},${a})`); gr.addColorStop(0.18, `rgba(${CRAYON_GLOW.col},${a*0.8})`);
+    gr.addColorStop(0.55, `rgba(${CRAYON_GLOW.col},${a*0.32})`); gr.addColorStop(1, `rgba(${CRAYON_GLOW.col},0)`);
+    g.save(); g.beginPath(); g.rect(0, y0, G.W*sx, y1 - y0); g.clip();
+    g.translate(X, Y); g.scale(q, 1); g.fillStyle = gr; g.fillRect(-r, -r, 2*r, 2*r); g.restore();
+  };
+  g.save(); g.globalCompositeOperation = "screen";
+  spot(CRAYON_GLOW.top*k, G.W*CRAYON_GLOW.rTop*sx, 0, cy);                       // стойка, Сом, полка
+  spot(CRAYON_GLOW.pan*k, G.W*CRAYON_GLOW.rPan*sx, cy, G.H*sy);                  // стол и верх тавы — едва
+  g.restore();
+  return { k, top:CRAYON_GLOW.top*k, pan:CRAYON_GLOW.pan*k };
+}
 function crayonCounter(){ return crayonOn ? CRAYON_PH[crayonPhase].counter : null; }
 
 // ─────────────── Тени штрихом (#114): в облике мелками тень — не серое пятно, а косой штрих тёплого тёмного цвета
