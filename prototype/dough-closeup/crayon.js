@@ -321,4 +321,243 @@ function crayonQuad(g, q, fill, grain){
   crayonFillPath(g, P, fill, x0, y0, w, h, grain);
 }
 
+// ─────────────── Тётя Сом мелком (решение 01.12, п. 3: «людей рисую я, мелком, кодом; художник — потом»)
+// В облике мелками её четыре картинки (guest/som-1…4.png — другой почерк) заменяет рисунок кодом тем же мелком, что
+// предметы: рваный край, косой штрих, контур темнее заливки, зубец бумаги. Узнаётся по прежнему: пучок с сединой,
+// серьги-кольца, красно-оранжевая блузка в горошек, серебряный браслет. Кадр — те же «по плечи» с той же долей
+// сторон, что у PNG (660×600), поэтому guest.js кладёт его в ту же рамку и тем же кодом (кивок стука, качание
+// головой полосами, поворот вслед роти). Рисуется один раз на размер и состояние в свой холст и дальше кладётся
+// картинкой (crayonSom); в кадре стенда ничего не считается заново.
+// pic — как guestPic(): 1 ждёт (глаза за роти: gx −1/0/1, gy 0 — на уровне, 1 — вниз), 2 стучит (сердитые брови,
+// кулак), 3 кивок (голова набок, роти в руках), 4 хруст (зажмурилась, улыбка, плечи вверх, крошки).
+const CRAYON_SOM_AR = 1.1;                     // ширина к высоте — как у som-1…4.png
+const CRAYON_SOM = {
+  skin:"#c98a56", skinD:"#9c623a", hair:"#2f292d", grey:"#9a9aa2", blouse:"#d0532c", dot:"#f7dfc2",
+  gold:"#e9b43c", silver:"#c9c7c2", ink:"#3a241c", lip:"#a24a36", blush:"#e2664e", white:"#f6ecda", mouth:"#5a2420",
+  roti:"#e9a53c", crust:"#b8621c",
+};
+const crayonSomCache = new Map();
+// Контур овала с рваным краем — тот же, что у crayonBlob (для клипа: горошек только по блузке).
+function crayonBlobPath(cx, cy, rx, ry, rot){
+  const seed = (rx*0.71 + ry*1.37) % 6.283, jit = Math.min(0.08, 1.4/Math.max(4, rx, ry)), n = 40, c = Math.cos(rot || 0), s = Math.sin(rot || 0);
+  const P = new Path2D();
+  for(let i=0;i<n;i++){
+    const a = i/n*Math.PI*2, k = 1 + jit*(Math.sin(a*5 + seed)*0.55 + Math.sin(a*11 + seed*2.3)*0.30 + Math.sin(a*23 + seed*0.7)*0.15);
+    const px = Math.cos(a)*rx*k, py = Math.sin(a)*ry*k, x = cx + px*c - py*s, y = cy + px*s + py*c;
+    if(i) P.lineTo(x, y); else P.moveTo(x, y);
+  }
+  P.closePath(); return P;
+}
+// Линия мелком: два прохода с постоянной дрожью (нажим и сухой след поверх).
+function crayonLine(g, pts, col, w, seed){
+  for(let pass = 0; pass < 2; pass++){
+    g.save(); g.globalAlpha = pass ? 0.5 : 0.92; g.strokeStyle = col; g.lineWidth = w*(pass ? 0.55 : 1); g.lineCap = "round"; g.lineJoin = "round"; g.beginPath();
+    pts.forEach((p, i) => { const j = Math.sin(i*3.1 + (seed || 0) + pass*1.7)*w*0.18, x = p[0] + j, y = p[1] - j; if(i) g.lineTo(x, y); else g.moveTo(x, y); });
+    g.stroke(); g.restore();
+  }
+}
+function crayonArc(cx, cy, rx, ry, a0, a1, n){ const o = []; n = n || 10; for(let i=0;i<=n;i++){ const a = a0 + (a1 - a0)*i/n; o.push([cx + Math.cos(a)*rx, cy + Math.sin(a)*ry]); } return o; }
+// Замкнутый контур через точки (Катмулл — Ром), с той же постоянной дрожью края, что у предметов.
+function crayonSplinePath(pts, closed){
+  const n = pts.length, P = new Path2D(), at = i => pts[closed ? (i + n)%n : Math.max(0, Math.min(n - 1, i))];
+  let first = true, k = 0;
+  for(let i = 0; i < (closed ? n : n - 1); i++){
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    for(let t = 0; t < 1; t += 1/8, k++){
+      const t2 = t*t, t3 = t2*t, f = (a, b, c, d) => 0.5*(2*b + (c - a)*t + (2*a - 5*b + 4*c - d)*t2 + (3*b - a - 3*c + d)*t3);
+      const j = Math.sin(k*2.7 + 0.9)*0.7;
+      const x = f(p0[0], p1[0], p2[0], p3[0]) + j, y = f(p0[1], p1[1], p2[1], p3[1]) - j;
+      if(first){ P.moveTo(x, y); first = false; } else P.lineTo(x, y);
+    }
+  }
+  if(closed) P.closePath(); else P.lineTo(...pts[n - 1]);
+  return P;
+}
+// Заливка кожи: как crayonFillPath, но косой штрих тени втрое слабее.
+function crayonSoftFill(g, path, fill, x0, y0, w, h){
+  g.fillStyle = fill; g.fill(path);
+  const m = Math.min(w, h), dark = crayonDarker(fill, 0.72);
+  if(m >= 10){
+    g.save(); g.clip(path); g.globalAlpha = 0.06; g.strokeStyle = dark; g.lineWidth = Math.max(1, m*0.035); g.beginPath();
+    const step = Math.max(3, m*0.13);
+    for(let t = -h; t < w; t += step){ g.moveTo(x0 + t + h*0.55, y0 + h*0.55); g.lineTo(x0 + t + h*1.05, y0 + h*1.05); }
+    g.stroke(); g.restore();
+  }
+  if(m >= 4){ g.save(); g.globalAlpha = 0.6; g.strokeStyle = dark; g.lineWidth = Math.max(1, Math.min(2.6, m*0.06)); g.lineJoin = "round"; g.stroke(path); g.restore(); }
+}
+// Предплечье: полоса с круглыми концами.
+function crayonCapsule(x0, y0, x1, y1, r){
+  const a = Math.atan2(y1 - y0, x1 - x0), P = new Path2D();
+  P.arc(x0, y0, r, a + Math.PI/2, a + Math.PI*1.5); P.arc(x1, y1, r*0.92, a - Math.PI/2, a + Math.PI/2); P.closePath();
+  return P;
+}
+// Холст Сом шириной Wp пикселей устройства (высота — Wp/1.1). null — рисовать нечем (Node, нет Path2D).
+function crayonSom(pic, Wp, gx, gy){
+  if(typeof document === "undefined" || typeof Path2D === "undefined" || !(Wp >= 8)) return null;
+  Wp = Math.max(8, Math.round(Wp)); gx = pic === 1 ? (gx || 0) : 0; gy = pic === 1 ? (gy == null ? 1 : gy) : 0;
+  const key = pic + "|" + Wp + "|" + gx + "|" + gy;
+  let c = crayonSomCache.get(key);
+  if(c) return c;
+  if(crayonSomCache.size > 24) crayonSomCache.clear();     // поворот экрана, другая рамка: старые размеры не копятся
+  const Hp = Math.round(Wp/CRAYON_SOM_AR);
+  c = document.createElement("canvas"); c.width = Wp; c.height = Hp;
+  const q = c.getContext("2d");
+  if(!q) return null;
+  try{ crayonSomPaint(q, Wp, Hp, pic, gx, gy); }catch(e){ return null; }
+  c.naturalWidth = Wp; c.naturalHeight = Hp;
+  crayonSomCache.set(key, c);
+  return c;
+}
+// Сам рисунок. Единица u — четверть высоты кадра; x от середины, y от верха (как в som-*.png: пучок у верхнего
+// края, глаза на 0,48 высоты, подбородок на 0,68, шея 0,56–0,67 — по ней guest.js режет кадр, качая головой).
+function crayonSomPaint(q, Wp, Hp, pic, gx, gy){
+  const u = Hp/4, cx = Wp/2, C = CRAYON_SOM, X = x => cx + x*u, Y = y => y*u;
+  const B = (x, y, rx, ry, fill, rot) => crayonBlob(q, X(x), Y(y), rx*u, ry*u, fill, rot);
+  const L = (pts, col, w, seed) => crayonLine(q, pts.map(([x, y]) => [X(x), Y(y)]), col, Math.max(1.1, w*u), seed);
+  const A = (x, y, rx, ry, a0, a1, n) => crayonArc(x, y, rx, ry, a0, a1, n);
+  const fine = u >= 16;                                    // морщинки и пряди — только там, где их видно
+  const up = pic === 4 ? 0.13 : 0;                         // хруст: плечи вверх
+
+  // ── блузка в горошек: плечи покатые от шеи, рукава до локтя
+  const sh = (pts, fill) => { const P = crayonSplinePath(pts.map(([x, y]) => [X(x), Y(y)]), true); crayonFillPath(q, P, fill, X(-2.2), Y(2.5), 4.4*u, 1.6*u); return P; };
+  crayonRect(q, X(-0.29), Y(2.3 - up), 0.58*u, 0.5*u, C.skin);                                                // шея
+  const blouse = sh([[0, 2.86 - up], [0.4, 2.68 - up], [0.95, 2.9 - up], [1.5, 3.12 - up], [1.86, 3.52 - up], [2.0, 4.2], [0, 4.3],
+    [-2.0, 4.2], [-1.86, 3.52 - up], [-1.5, 3.12 - up], [-0.95, 2.9 - up], [-0.4, 2.68 - up]], C.blouse);
+  q.save(); q.clip(blouse); q.fillStyle = C.dot; q.globalAlpha = 0.9;
+  for(let i = 0; i < 52; i++){                             // горошек: по золотому углу, постоянный
+    const a = i*2.39996, r = Math.sqrt((i + 0.5)/52), x = Math.cos(a)*r*2.0, y = 3.55 + Math.sin(a)*r*0.95;
+    q.beginPath(); q.ellipse(X(x), Y(y), Math.max(0.6, 0.03*u), Math.max(0.6, 0.024*u), a, 0, Math.PI*2); q.fill();
+  }
+  q.restore();
+  const seam = crayonDarker(C.blouse, 0.66);
+  for(const s of [-1, 1]) L([[s*1.42, 3.12 - up], [s*1.36, 3.5], [s*1.4, 3.85]], seam, 0.045, 2 + s);         // шов рукава
+  const neck = sh([[0, 2.96 - up], [0.3, 2.9 - up], [0.42, 2.68 - up], [0, 2.7 - up], [-0.42, 2.68 - up], [-0.3, 2.9 - up]], C.skin);   // вырез
+  L(crayonArc(0, 2.62 - up, 0.45, 0.34, Math.PI*0.06, Math.PI*0.94, 10), seam, 0.06, 3);                      // ворот
+
+  // ── руки на стойке: предплечья из рукавов наискось к середине (голова их не закрывает)
+  const arm = (x0, y0, x1, y1, r) => { const P = crayonCapsule(X(x0), Y(y0), X(x1), Y(y1), r*u); crayonFillPath(q, P, C.skin, X(Math.min(x0, x1) - r), Y(Math.min(y0, y1) - r), (Math.abs(x1 - x0) + 2*r)*u, (Math.abs(y1 - y0) + 2*r)*u); };
+  const cuff = s => L([[s*1.62, 3.72], [s*1.38, 3.95], [s*1.3, 4.1]], seam, 0.07, 4 + s);
+  const bangle = (x, y) => { for(const d of [0, 0.085]){ q.save(); q.strokeStyle = crayonDarker(C.silver, 0.62); q.lineWidth = Math.max(1, 0.075*u); q.beginPath(); q.ellipse(X(x + d), Y(y), 0.05*u, 0.19*u, 0, 0, Math.PI*2); q.stroke();
+    q.strokeStyle = C.silver; q.lineWidth = Math.max(0.8, 0.045*u); q.beginPath(); q.ellipse(X(x + d), Y(y), 0.05*u, 0.19*u, 0, 0, Math.PI*2); q.stroke(); q.restore(); } };
+  if(pic === 1){                                           // ждёт: руки сложены, пальцы переплетены
+    arm(-1.55, 4.05, -0.42, 3.72, 0.17); arm(1.55, 4.05, 0.42, 3.72, 0.17); cuff(-1); cuff(1);
+    B(-0.27, 3.68, 0.3, 0.2, C.skin, 0.3); B(0.27, 3.66, 0.3, 0.2, C.skin, -0.3);
+    for(const d of [-0.1, 0.0, 0.1]) L([[d - 0.04, 3.54], [d + 0.03, 3.7]], C.skinD, 0.04, d*9);
+    bangle(0.66, 3.78);
+  } else if(pic === 2){                                    // стучит: левая лежит, правая — кулак
+    arm(-1.55, 4.05, -0.55, 3.8, 0.17); arm(1.55, 4.05, 0.85, 3.72, 0.17); cuff(-1); cuff(1);
+    B(-0.48, 3.8, 0.34, 0.16, C.skin, 0.08);
+    B(0.62, 3.62, 0.28, 0.25, C.skin);
+    for(const d of [-0.11, 0, 0.11]) L([[0.5 + d, 3.46], [0.54 + d, 3.55]], C.skinD, 0.045, d*7);              // костяшки
+    bangle(0.94, 3.72);
+  } else {                                                 // кивок и хруст: роти в руках у груди
+    const ry = 3.22 - up;
+    arm(-1.5, 4.08, -0.4, ry + 0.25, 0.16); arm(1.5, 4.08, 0.4, ry + 0.25, 0.16); cuff(-1); cuff(1);
+    if(pic === 3) crayonQuad(q, [[-0.3, -0.26], [0.32, -0.2], [0.28, 0.27], [-0.32, 0.22]].map(([x, y]) => ({ x:X(x), y:Y(ry + y) })), C.roti);
+    else crayonQuad(q, [[0, -0.34], [0.32, 0.24], [-0.32, 0.24]].map(([x, y]) => ({ x:X(x), y:Y(ry + y) })), C.roti);   // хруст: уголок роти
+    L(pic === 3 ? [[-0.2, ry - 0.12], [0.2, ry - 0.08]] : [[-0.12, ry + 0.04], [0.12, ry + 0.04]], C.crust, 0.04, 5);
+    B(-0.34, ry + 0.12, 0.19, 0.25, C.skin, 0.35); B(0.34, ry + 0.12, 0.19, 0.25, C.skin, -0.35);
+    bangle(0.56, ry + 0.38);
+  }
+
+  // ── голова (кивок: набок)
+  q.save();
+  const hy = pic === 4 ? -up*0.6 : 0;
+  if(pic === 3){ q.translate(X(0), Y(2.75)); q.rotate(0.13); q.translate(-X(0), -Y(2.75)); }
+  q.translate(0, Y(hy));
+  B(0, 1.56, 0.9, 0.98, C.hair);                          // волосы за головой (ниже висков их закрывает лицо)
+  B(0, 0.42, 0.42, 0.33, C.hair);                          // пучок
+  for(const s of [-1, 1]) B(s*0.8, 2.0, 0.12, 0.19, C.skin);   // уши
+  // лицо: овал, к подбородку уже
+  const face = new Path2D(), fx = 0, fy = 1.97, frx = 0.75, fry = 0.84;
+  for(let i = 0; i < 48; i++){
+    const a = i/48*Math.PI*2, sn = Math.sin(a), k = 1 + 0.012*Math.sin(a*7 + 1.3), nar = 1 - 0.16*Math.max(0, sn)*Math.max(0, sn);
+    const x = X(fx + Math.cos(a)*frx*nar*k), y = Y(fy + sn*fry*k);
+    if(i) face.lineTo(x, y); else face.moveTo(x, y);
+  }
+  face.closePath();
+  crayonSoftFill(q, face, C.skin, X(-frx), Y(fy - fry), 2*frx*u, 2*fry*u);              // лицо: штрих тени слабее — на коже он читался щетиной
+  // волосы спереди: назад, без чёлки; линия роста — дугой, у висков ниже
+  const cap = new Path2D(), hl = [[0.79, 1.98], [0.72, 1.6], [0.52, 1.33], [0.25, 1.21], [0, 1.23], [-0.25, 1.21], [-0.52, 1.33], [-0.72, 1.6], [-0.79, 1.98]];
+  crayonArc(0, 1.58, 0.92, 1.0, Math.PI*1.0 - 0.4, Math.PI*2 + 0.4, 22).forEach(([x, y], i) => i ? cap.lineTo(X(x), Y(y)) : cap.moveTo(X(x), Y(y)));
+  hl.forEach(([x, y]) => cap.lineTo(X(x), Y(y)));
+  cap.closePath();
+  crayonFillPath(q, cap, C.hair, X(-1), Y(0.58), 2*u, 1.4*u);
+  // седина: широкие пряди от висков назад к пучку, по самой шапке волос
+  q.save(); q.clip(cap); q.globalAlpha = 0.7;
+  for(const s of [-1, 1]){
+    for(const [d, w, a, col] of [[0, 0.1, 0.7, C.grey], [0.1, 0.06, 0.55, C.grey], [0.15, 0.035, 0.6, C.hair], [0.22, 0.08, 0.6, C.grey], [0.32, 0.04, 0.45, C.grey]]){
+      q.globalAlpha = a; L([[s*(0.82 - d*0.4), 1.92 - d*0.55], [s*(0.78 - d*0.45), 1.5 - d*0.45], [s*(0.63 - d*0.4), 1.08 - d*0.25], [s*(0.4 - d*0.2), 0.74]], col, w, 3 + s + d*10);
+    }
+  }
+  q.restore();
+  if(fine){ q.save(); q.globalAlpha = 0.5; L(A(0, 0.42, 0.28, 0.2, Math.PI*1.1, Math.PI*1.7, 8), C.grey, 0.06, 1); q.restore(); }
+  for(const s of [-1, 1]){                                 // серьги-кольца: ровный обод с тёмным краем
+    q.save(); q.strokeStyle = crayonDarker(C.gold, 0.6); q.lineWidth = Math.max(1.2, 0.085*u); q.beginPath(); q.ellipse(X(s*0.84), Y(2.3), 0.12*u, 0.13*u, 0, 0, Math.PI*2); q.stroke();
+    q.strokeStyle = C.gold; q.lineWidth = Math.max(0.9, 0.055*u); q.beginPath(); q.ellipse(X(s*0.84), Y(2.3), 0.12*u, 0.13*u, 0, 0, Math.PI*2); q.stroke(); q.restore();
+  }
+  // лицо по состоянию
+  const ex = 0.33, ey = 1.95, ink = C.ink;
+  const blush = a => { q.save(); q.globalAlpha = a*0.7; q.fillStyle = C.blush; for(const s of [-1, 1]){ q.beginPath(); q.ellipse(X(s*0.5), Y(2.22), 0.16*u, 0.1*u, 0, 0, Math.PI*2); q.fill(); } q.restore(); };   // румянец без контура
+  const nose = () => L([[0.0, 2.03], [-0.06, 2.2], [0.05, 2.23]], C.skinD, 0.055, 8);
+  const openEyes = (dx, dy) => {
+    for(const s of [-1, 1]){
+      B(s*ex, ey + 0.01, 0.13, 0.085, C.white);
+      B(s*ex + dx, ey + 0.01 + dy, 0.078, 0.082, "#4a2a1c");
+      q.fillStyle = "rgba(255,248,230,0.9)"; q.beginPath(); q.arc(X(s*ex + dx + 0.03), Y(ey - 0.02 + dy), Math.max(0.6, 0.022*u), 0, Math.PI*2); q.fill();
+      L(A(s*ex, ey + 0.03, 0.15, 0.11, Math.PI*1.08, Math.PI*1.92, 8), ink, 0.055, s);                        // верхнее веко
+    }
+  };
+  const wrinkles = a => { if(!fine) return; q.save(); q.globalAlpha = a;
+    for(const s of [-1, 1]){ L([[s*0.5, 1.98], [s*0.58, 2.02]], C.skinD, 0.025, s); L([[s*0.49, 1.93], [s*0.57, 1.9]], C.skinD, 0.025, s + 1);
+      L([[s*0.17, 2.24], [s*0.26, 2.38], [s*0.25, 2.5]], C.skinD, 0.03, s + 2); }
+    q.restore(); };
+  nose();
+  if(pic === 1){                                           // ждёт: веки полуопущены, глаза — за роти
+    for(const s of [-1, 1]) L(A(s*ex, 1.74, 0.19, 0.08, Math.PI*1.12, Math.PI*1.88, 8), ink, 0.055, s + 4);    // спокойные брови
+    const dx = gx*0.055, dy = gy ? 0.03 : -0.01;
+    for(const s of [-1, 1]){
+      B(s*ex, ey + 0.02, 0.125, 0.07, C.white);
+      B(s*ex + dx, ey + 0.035 + dy*0.6, 0.075, 0.07, "#4a2a1c");
+      q.fillStyle = C.skin; q.beginPath(); q.ellipse(X(s*ex), Y(ey - 0.035), 0.16*u, 0.06*u, 0, 0, Math.PI*2); q.fill();   // верхнее веко
+      L([[s*ex - 0.15, ey + 0.0], [s*ex, ey - 0.015], [s*ex + 0.15, ey + 0.0]], ink, 0.055, s + 6);
+    }
+    wrinkles(0.4); blush(0.22);
+    L([[-0.14, 2.43], [-0.04, 2.45], [0.06, 2.45], [0.15, 2.42]], C.lip, 0.07, 7);                         // рот: ровно, чуть вверх
+  } else if(pic === 2){                                    // стучит: глаза на игрока, брови сердито к переносице
+    openEyes(0, 0.005);
+    for(const s of [-1, 1]) L([[s*0.54, 1.69], [s*0.34, 1.74], [s*0.13, 1.84]], ink, 0.11, s);
+    L([[-0.02, 1.8], [0.0, 1.9]], C.skinD, 0.05, 9); L([[0.06, 1.81], [0.07, 1.89]], C.skinD, 0.035, 10);
+    wrinkles(0.35); blush(0.3);
+    L(A(0, 2.55, 0.17, 0.1, Math.PI*1.12, Math.PI*1.88, 8), C.lip, 0.075, 6);                              // рот: уголки вниз
+  } else if(pic === 3){                                    // кивок: глаза открыты, брови подняты, мягкая улыбка
+    openEyes(0, 0);
+    for(const s of [-1, 1]) L(A(s*ex, 1.76, 0.2, 0.12, Math.PI*1.12, Math.PI*1.88, 8), ink, 0.06, s + 4);
+    wrinkles(0.45); blush(0.32);
+    L(A(0, 2.35, 0.19, 0.1, Math.PI*0.15, Math.PI*0.85, 8), C.lip, 0.075, 7);
+  } else {                                                 // хруст: зажмурилась от удовольствия, улыбка до ушей, крошки
+    for(const s of [-1, 1]) L(A(s*ex, ey + 0.07, 0.15, 0.11, Math.PI*1.1, Math.PI*1.9, 8), ink, 0.07, s);
+    for(const s of [-1, 1]) L(A(s*ex, 1.72, 0.2, 0.12, Math.PI*1.12, Math.PI*1.88, 8), ink, 0.06, s + 4);
+    if(fine) for(const s of [-1, 1]) L([[s*0.5, 1.98], [s*0.6, 1.95]], C.skinD, 0.03, s);
+    blush(0.5);
+    const m = new Path2D(); m.moveTo(X(-0.27), Y(2.33));
+    crayonArc(0, 2.33, 0.27, 0.24, 0, Math.PI, 12).reverse().forEach(([x, y]) => m.lineTo(X(x), Y(y)));
+    m.closePath(); q.fillStyle = C.mouth; q.fill(m);
+    q.save(); q.clip(m); q.fillStyle = C.white; q.fillRect(X(-0.3), Y(2.31), 0.6*u, 0.09*u); q.restore();    // зубы
+    q.save(); q.globalAlpha = 0.7; q.strokeStyle = C.lip; q.lineWidth = Math.max(1, 0.05*u); q.lineJoin = "round"; q.stroke(m); q.restore();
+    for(const [x, y] of [[-0.46, 2.4], [0.42, 2.34], [0.5, 2.48], [-0.33, 2.55], [0.08, 2.66], [-0.08, 2.7]]) B(x, y, 0.03, 0.026, C.roti);
+  }
+  q.restore();
+
+  // зубец бумаги и по самой фигуре: мелок цепляется за крафт и здесь (тот же узор, что поверх кадра)
+  if(typeof crayonTooth !== "undefined" && crayonTooth){
+    const pat = q.createPattern(crayonTooth, "repeat");
+    if(pat){
+      const k = Math.max(1, (typeof cv !== "undefined" && cv ? cv.width : Wp*2)/520);
+      if(pat.setTransform && typeof DOMMatrix !== "undefined") pat.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+      q.save(); q.globalCompositeOperation = "source-atop"; q.globalAlpha = 0.5; q.fillStyle = pat; q.fillRect(0, 0, Wp, Hp); q.restore();
+    }
+  }
+}
+
 crayonInit();

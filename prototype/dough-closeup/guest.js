@@ -101,7 +101,20 @@ function guestKnockImage(){
     return gKnockImg = out;
   }catch(e){ return b; }
 }
-function guestPictures(){ return gImgs.length === 4 && gImgs.every(im => im.complete && im.naturalWidth > 0); }
+function guestPictures(){ return guestCrayon() || (gImgs.length === 4 && gImgs.every(im => im.complete && im.naturalWidth > 0)); }
+// Облик мелками (решение 01.12, п. 3): вместо PNG — Сом мелком, нарисованная кодом (crayonSom в crayon.js) в холст той же
+// доли сторон; дальше её кладёт в рамку тот же код, что клал PNG. ?look=old и Node — прежние картинки.
+function guestCrayon(){ return typeof crayonOn !== "undefined" && !!crayonOn && typeof crayonSom === "function" && typeof document !== "undefined"; }
+// Картинка состояния pic шириной Wp пикселей холста. Ждёт (1) — глаза за роти: три стороны и «вниз / на уровне».
+function guestImg(pic, Wp, G, S){
+  if(guestCrayon() && Wp){
+    let gx = 0, gy = 1;
+    if(pic === 1 && G && S && !(gHead > 0)){ const z = guestGaze(G, S); gx = z.x > 0.3 ? 1 : z.x < -0.3 ? -1 : 0; gy = z.y > 0.35 ? 1 : 0; }
+    const c = crayonSom(pic, Wp, gx, gy);
+    if(c) return c;
+  }
+  return pic === 2 ? guestKnockImage() : gImgs[pic - 1];
+}
 
 // ─────────────────────────── сохранение и журнал
 function guestState(){ return { ...GST, events:guestEvents }; }
@@ -454,7 +467,7 @@ function guestFigure(g, sx, sy, G){
   const S = guestSlot(G), dy = guestPicRect(G, S, pic).dy;
   g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
   if(guestPictures()){
-    const im = pic === 2 ? guestKnockImage() : gImgs[pic - 1], k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
+    const im = guestImg(pic, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
     const turn = guestHeadTurn(), x0 = S.x0 + (S.w - w)/2, y0 = S.y0 + S.h - h + dy + (pic === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0);
     if(gHead > 0) guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn);   // «нет»: качается голова, плечи стоят
     else {                                                 // вслед роти на стойке: картинка чуть сжимается и уходит в сторону
@@ -483,7 +496,7 @@ function guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn){
 function guestPicRect(G, S, pic){
   const dy = (guestLow() ? S.sit : 0) + (guestLean() - (pic === 1 ? GUEST_FLIP_UP*guestFlipUp() : 0))*S.h;
   if(!guestPictures()) return { x:S.x0, y:S.y0 + dy, w:S.w, h:S.h, dy };
-  const im = gImgs[pic - 1], k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
+  const ar = guestCrayon() ? GUEST_SLOT.aspect : gImgs[pic - 1].naturalWidth/gImgs[pic - 1].naturalHeight, w = Math.min(S.w, S.h*ar), h = w/ar;
   return { x:S.x0 + (S.w - w)/2, y:S.y0 + S.h - h + dy, w, h, dy };
 }
 // Стук на кадре (сборка 106, слова владелицы 01.12): руки над стойкой нет — сборки 89–105 рисовали предплечье и
@@ -504,6 +517,10 @@ function guestArm(g, sx, sy, G){
 // заглушки или PNG, слева у плеча). Когда банка встаёт на полку — решает shelf.js.
 function guestJar(g, sx, sy, S, dy){
   const x = (S.x0 + 0.27*S.w)*sx, y = (S.y0 + dy + 0.93*S.h)*sy, w = 0.15*S.w*sx, h = 0.21*S.h*sy;
+  if(guestCrayon() && typeof crayonRect === "function"){                       // мелком, как она сама
+    crayonRect(g, x - w/2, y - h, w, h, "#8b7f6e"); crayonRect(g, x - w*0.56, y - h*1.22, w*1.12, h*0.26, "#d9d2c0");
+    crayonBlob(g, x + w*0.42, y - h*0.38, Math.max(.5, w*0.34), Math.max(.5, h*0.22), "#c98a56"); return;
+  }
   g.fillStyle = "#8b7f6e"; g.fillRect(x - w/2, y - h, w, h);                    // пустое стекло
   g.fillStyle = "#d9d2c0"; g.fillRect(x - w*0.56, y - h*1.22, w*1.12, h*0.26);  // крышка
   g.fillStyle = "#c08a5a"; g.beginPath(); g.ellipse(x + w*0.42, y - h*0.38, Math.max(.5, w*0.34), Math.max(.5, h*0.22), 0, 0, Math.PI*2); g.fill();   // пальцы

@@ -334,6 +334,12 @@ function nbMark(g, sx, sy, to, x, y, u, answer){
   const ell = (cx, cy, rx, ry, fill) => { g.fillStyle = fill; g.beginPath(); g.ellipse(cx*sx, cy*sy, rx*sx, ry*sy, 0, 0, Math.PI*2); g.fill(); };
   if(to === "som"){
     const face = answer === "nod" || answer === "crunch" ? answer : null;
+    // облик мелками: та же Сом, что у стойки (crayonSom) — по плечи, лицо её ответа; иначе прежняя плоская метка
+    if(typeof guestCrayon === "function" && guestCrayon() && g.getTransform){
+      const t = g.getTransform(), k = Math.hypot(t.a, t.b) || 1, H = 38*u, W = H*1.1;
+      const im = crayonSom(face === "crunch" ? 4 : face === "nod" ? 3 : 1, Math.max(8, Math.round(W*sx*k/4)*4), 0, 0);
+      if(im){ g.drawImage(im, (x - W/2)*sx, (y - 17*u)*sy, W*sx, H*sy); return; }
+    }
     const stroke = (pts, w, color) => {
       g.strokeStyle = color; g.lineWidth = Math.max(1, w*u*sx); g.lineCap = "round"; g.beginPath();
       g.moveTo(pts[0][0]*sx, pts[0][1]*sy);
