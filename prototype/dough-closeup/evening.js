@@ -641,6 +641,7 @@ function eveningDraw(g, sx, sy, layer){
   if(EVE.over && eveDayOn()) eveDaySignDraw(g, sx, sy, G, CR);   // знак мелом: когда вернётся тесто — поверх сумерек
   { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
   if(typeof cueDraw === "function") cueDraw(g, sx, sy, G);            // подсказки без слов: жарка, переворот, нарезка (cues.js, #118)
+  if(typeof clarityDraw === "function") clarityDraw(g, sx, sy, G);    // сборка 117: вывеска цели и облако над Сом (clarity.js)
   if(typeof nightDraw === "function") nightDraw(g, sx, sy, G);         // ночной кадр: снимки вечера над стойкой
   if(typeof notebookDraw === "function") notebookDraw(g, sx, sy, G);   // открытая тетрадь — поверх всей сцены
 }

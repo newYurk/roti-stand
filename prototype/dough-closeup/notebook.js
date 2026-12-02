@@ -27,7 +27,9 @@ const NB_H = { cover:"#3f5f7a", spine:"#2c4558", page:"#f4ead2", page2:"#efe3c8"
 const NB_FONT = 'Pangolin, "Comic Sans MS", "Marker Felt", system-ui, sans-serif';   // тот же, что на открытке
 const NB_TILT = [-0.022, 0.016, -0.012];               // как вклеены открытки: постоянный наклон, рад
 
-function nbFresh(){ return { v:NB_V, cur:false, peeked:false, evenings:[] }; }
+// memo (сборка 117, плейтест 01.12: «чего запоминать, не запоминать»): строка «тетрадь помнит сама» видна, пока
+// тетрадь не закрыли первый раз; потом не показывается. «Стереть всё» возвращает её.
+function nbFresh(){ return { v:NB_V, cur:false, peeked:false, memo:false, evenings:[] }; }
 let NB = nbFresh();
 let nbEvents = [];                   // журнал тетради: хранится в roti_evening.notebook.events
 // Живёт только в кадре: открыта ли (0 нет, 1 — открыла рука, 2 — приоткрылась сама), выезд листа 0…1,
@@ -41,7 +43,7 @@ const nbPics = new Map();            // data URL → Image
 function notebookState(){ return { ...NB, events:nbEvents }; }
 // В выгрузку журнала картинки не кладутся: только кто съел и сколько весит снимок.
 function notebookExport(){
-  return { state:{ cur:NB.cur, peeked:NB.peeked, open:nbMode, page:nbPage,
+  return { state:{ cur:NB.cur, peeked:NB.peeked, memo:!!NB.memo, open:nbMode, page:nbPage,
     evenings:NB.evenings.map(e => ({ ts:e.ts, n:e.n, snaps:e.snaps.map(s => ({ to:s.to, crisp:s.crisp, step:s.step, kb:nbKb(s.img), ts:s.ts, ...(s.ph ? { ph:s.ph } : {}) })) })) }, events:nbEvents };
 }
 function nbBytes(url){ return typeof url === "string" ? Math.floor((url.length - url.indexOf(",") - 1)*3/4) : 0; }
@@ -57,7 +59,7 @@ function nbLoad(){
   // больше: семь оконченных и сегодняшняя.
   const evenings = s.evenings.map(e => ({ ts:e && e.ts, ...(e && +e.n > 0 ? { n:Math.round(+e.n) } : {}), snaps:(e && Array.isArray(e.snaps) ? e.snaps : []).map(snap).filter(Boolean).slice(0, NB_PER_EVENING) }))
     .filter(e => e.snaps.length).slice(-(NB_EVENINGS + (s.cur ? 1 : 0)));
-  NB = { v:NB_V, cur:!!s.cur && evenings.length > 0, peeked:!!s.peeked, evenings };
+  NB = { v:NB_V, cur:!!s.cur && evenings.length > 0, peeked:!!s.peeked, memo:!!s.memo, evenings };
   if(Array.isArray(s.events)) nbEvents = s.events.slice(-60);
 }
 // quiet — листание: строка остаётся в журнале тетради (уйдёт в сохранение со следующим событием), но
@@ -171,7 +173,7 @@ function nbOpen(how){
 }
 function nbClose(how){
   if(!nbMode) return;
-  nbMode = 0; nbPeek = 0; nbDrag = null;
+  nbMode = 0; nbPeek = 0; nbDrag = null; NB.memo = true;   // строку «помнит сама» прочли — дальше её нет
   fryHold = EVE.lid;                                     // крышка, если лежит, держит жарку дальше
   nbLog("close", { how, seconds:+((performance.now() - nbOpenAt)/1000).toFixed(1) });
 }
@@ -429,7 +431,7 @@ function notebookDraw(g, sx, sy, G){
   const N = nbGeo(G), u = G.u, S = N.sheet;
   const box = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x*sx, y*sy, w*sx, h*sy); };
   box(0, 0, G.W, G.H, `rgba(8,6,10,${(0.55*nbAnim).toFixed(3)})`);   // сцена затемнена: один плоский слой
-  if(nbCards()){ nbDrawCrayon(g, sx, sy, G, N); return; }
+  if(nbCards()){ nbDrawCrayon(g, sx, sy, G, N); nbMemoDraw(g, sx, sy, G, N); return; }
   box(S.x0, S.y0, S.x1 - S.x0, S.h, NB_COVER);                       // переплёт
   box(S.x0 + 4*u, S.y0 + 4*u, S.x1 - S.x0 - 8*u, S.h, NB_PAPER);     // разворот
   box(S.mid - Math.max(.5, 0.75*u), S.y0 + 4*u, Math.max(1, 1.5*u), S.h, "#b9a988");   // сгиб
@@ -614,6 +616,14 @@ function nbDrawCrayon(g, sx, sy, G, N){
   };
   if(nbPage > 0) chev(N.prev, 1);
   if(nbPage < pages.length - 1) chev(N.next, -1);
+}
+
+// Сборка 117: одна строка ярлыком под листом, пока тетрадь не закрыли первый раз (NB.memo).
+const NB_MEMO = "Тетрадь помнит вечера сама — запоминать ничего не нужно.";
+function nbMemoDraw(g, sx, sy, G, N){
+  if(NB.memo || nbAnim < 0.5 || typeof clarityLabel !== "function") return;
+  const S = N.sheet, u = G.u;
+  clarityLabel(g, sx, sy, G, [NB_MEMO], G.W/2, Math.max(40*u, S.y0 - 30*u), { size:14, max:G.W - 24*u, alpha:Math.min(1, (nbAnim - 0.5)*2) });   // над листом: под ним край экрана
 }
 
 // ─────────────────────────── запуск

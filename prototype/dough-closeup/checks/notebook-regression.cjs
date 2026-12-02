@@ -194,7 +194,7 @@ const cookNow = h => h.J('{dry:dishSideMean("dry","contactWeights"),cook:dishSid
 // ── checks ────────────────────────────────────────────────────────────────────────────────────
 test('N1', 'every serve leaves a snapshot with who ate it; it is in the evening save and survives a reload; a shot over 30 KB is recompressed', () => {
   const h = nb(); light(h);
-  assert.deepEqual(h.NB(), { v: 1, cur: false, peeked: false, evenings: [] });
+  assert.deepEqual(h.NB(), { v: 1, cur: false, peeked: false, memo: false, evenings: [] });   // memo — build 117: «помнит сама» not read yet
   fakeShots(h, q => q >= 0.7 ? 41 : q >= 0.5 ? 29.5 : 12);
   onPan(h); arrive(h); finish(h);
   // the shot is drawn by the fried side: while it is drawn every patch of the sheet carries the larger of its
@@ -351,9 +351,11 @@ test('N4', 'it opens by itself once per evening: after Som\'s first answer, for 
   assert.equal(h.run('fryHold'), false);
   assert.deepEqual(h.nev(), ['snap:som', 'open:peek', 'close:auto']);
   assert.equal(h.NB().peeked, true); assert.equal(h.saved().notebook.peeked, true);
+  // build 117: the line «Тетрадь помнит вечера сама» shows until the notebook is closed for the first time; then it is gone, also after a reload
+  assert.equal(h.NB().memo, true); assert.equal(h.saved().notebook.memo, true);
   sec(h, 5); assert.equal(h.n().open, 0, 'never again by itself');
   // not after a reload
-  const r = reloadN(h); sec(r, 5); assert.equal(r.n().open, 0); assert.deepEqual(r.nev(), ['snap:som', 'open:peek', 'close:auto'], 'no second peek after a reload');
+  const r = reloadN(h); sec(r, 5); assert.equal(r.n().open, 0); assert.equal(r.NB().memo, true, 'memo survives a reload'); assert.deepEqual(r.nev(), ['snap:som', 'open:peek', 'close:auto'], 'no second peek after a reload');
   // not after the second answer
   nextBall(h); onPan(h); until(h, 'guestPic()===1&&GST.here'); finish(h); serve(h, h.gs().som);
   assert.equal(h.g().answers.length, 2); sec(h, 6);
