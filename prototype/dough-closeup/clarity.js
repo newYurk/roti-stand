@@ -28,7 +28,7 @@ function clarityGoalOn(){
   return !(typeof GST !== "undefined" && GST.here);
 }
 // Сборка 121 (свежий глаз 02.12: «табличка цели исчезает от первого касания, и вернуть её нельзя»): касание облака
-// над Сом (или над псом) или лампы возвращает вывеску на CLARITY_GOAL_AGAIN_S. evening.js зовёт clarityGoalTap до крышки.
+// над Сом или лампы возвращает вывеску на CLARITY_GOAL_AGAIN_S. evening.js зовёт clarityGoalTap до крышки.
 const CLARITY_GOAL_AGAIN_S = 3;
 let clarityGoalAt = -1e9;
 function clarityGoalAgain(){
@@ -38,7 +38,8 @@ function clarityGoalAgain(){
 function clarityGoalTap(G, p){
   if(clarityQuiet() || typeof EVE === "undefined" || EVE.over || !EVE.lamp) return false;
   const inE = (B, k) => B && ((p.x - B.x)/(B.rx*k))**2 + ((p.y - B.y)/(B.ry*k))**2 <= 1;
-  const hit = inE(clarityLast.bubble, 1.15) || inE(clarityLast.dog, 1.15) || Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit;
+  // облако пса — не цель: на коротком экране (375×548) оно лежит у края доски, и касание съедало начало реза
+  const hit = inE(clarityLast.bubble, 1.15) || Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit;
   if(!hit) return false;
   clarityGoalAt = typeof performance !== "undefined" ? performance.now() : 0;
   if(typeof eveLog === "function") eveLog("goal-again", {});
