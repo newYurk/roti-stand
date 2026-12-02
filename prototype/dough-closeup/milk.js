@@ -92,21 +92,21 @@ function _dayKey() { return typeof eveDay !== "undefined" && eveDay ? String(eve
 function milkHintOn() {
   if (_armed || _pouredFor === _dayKey() || !_crayon() || typeof cueArrow !== "function") return false;
   if (typeof eveningOn === "function" && !eveningOn()) return false;
+  if (typeof cueIdleMs === "function" && typeof CUE_MS === "number" && cueIdleMs() >= CUE_MS) return false;   // сборка 123: дальше зовёт стрелка к Сом — одна подсказка за раз
   return _onTray() && !!dish.cutCenter && !(typeof dishGesture !== "undefined" && dishGesture);
 }
 window.milkHintOn = milkHintOn;
+window.milkPoured = () => _pouredFor === _dayKey();
 function _hintDraw(g, s, bh, u) {
   const pose = dishPose(), c = dish.cutCenter, up = typeof tableLiftCanvas === "function" ? tableLiftCanvas() : 0;
   const B = typeof dishBounds === "function" ? dishBounds() : null;
   const at = (x, y) => { const X = pose.x + x * pose.scale, Y = pose.y + y * pose.scale; return { x: prX(X, Y), y: prY(X, Y) - up }; };
   const mid = at(c.x, c.y), top = { x: s.x, y: s.y - bh * 1.3 };
-  const ctl = { x: (top.x + mid.x) / 2, y: Math.min(top.y, mid.y) - 28 * u };
-  const arc = [];
-  for (let i = 0; i <= 10; i++) { const f = i / 10, a = (1 - f) * (1 - f), b = 2 * f * (1 - f), d = f * f;
-    arc.push({ x: a * top.x + b * ctl.x + d * mid.x, y: a * top.y + b * ctl.y + d * mid.y }); }
   const k = 0.82 + 0.1 * Math.sin(performance.now() / 1000 * 2.2);
   g.save(); g.lineCap = "round"; g.lineJoin = "round";
-  cueArrow(g, 1, 1, arc, u, 0.85 * k);
+  // Сборка 123 (свежий глаз 3: «банку по дуге не потянуть — она только наклоняется»): дуги «тащи банку» больше нет.
+  // Кольцо на банке — «коснись», зигзаг по роти — «веди пальцем тут»: так сгущёнка и льётся на самом деле.
+  if (typeof cueRing === "function") cueRing(g, 1, 1, { x: s.x, y: s.y - bh * 0.5, rx: bh * 0.75, ry: bh * 0.85 }, u, 0.85 * k);
   if (B && typeof cueStroke === "function") {                         // зигзаг по роти: так ложится нить
     const w = (B.right - B.left) * 0.32, h = (B.bottom - B.top) * 0.18, z = [];
     for (let i = 0; i <= 6; i++) z.push(at(c.x - w + (2 * w) * i / 6, c.y + (i % 2 ? h : -h)));

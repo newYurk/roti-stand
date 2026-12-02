@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-02 · в ответе Сом видно, какое роти: бледное или румяное · 122";
+const BUILD = "2026-12-02 · переворот у уголка, качество видно, по одной подсказке · 123";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -2294,7 +2294,11 @@ function beginDishGesture(id,p,client,time){
   // и полоса кромки ИЗНУТРИ сужается до 0,30 полуширины: середина была 88×54 px на роти 144×84 px
   // (ревью сборки 70). Снаружи, на стали, полоса прежняя: мах-переворот начинается и оттуда.
   const outDepth=Math.min(.30,CARRY_ZONE*inr);
-  const midDepth=dish.folds>=4 && onMaterial(start,0) ? Math.min(outDepth,ENVELOPE_EDGE*inr) : outDepth;
+  // Сборка 123 (свежий глаз 3: «мах чуть левее загнутого уголка — «неси дальше — на стол»»): пока первая сторона
+  // на таве ни разу не перевёрнута, полоса кромки у готового конверта широкая — FIRST_SIDE_EDGE полуширины: мах с края
+  // роти — переворот, а в руку роти берут только из самой середины. Снимать неперевёрнутый незачем: верх у него сырой.
+  const firstSide=phase==="PAN" && envelopeDone() && !(dish.flips>0);
+  const midDepth=firstSide ? Math.min(.40,FIRST_SIDE_EDGE*inr) : dish.folds>=4 && onMaterial(start,0) ? Math.min(outDepth,ENVELOPE_EDGE*inr) : outDepth;
   // Сборка 121 (свежий глаз 02.12, п. 1: «свайп от уголка уносит роти — «неси дальше — на стол»»): пока подсказка
   // держит угол поднятым (cues.js, cornerLift.cue), касание на самой шапке угла или у его вершины — это край, а не
   // середина: жест идёт в переворот («почти», если слабый), роти в руку не поднимается.
@@ -2404,6 +2408,7 @@ function inwardFold(g){
 // шагом событий жеста, а разрыв — пауза, только если палец за него почти не сдвинулся. С постоянными
 // 40/50 мс телефон на пропущенных кадрах (события через 33–60 мс) резал один мах на куски: штрих
 // «начинался заново» на каждом событии, и мах-переворот не набирал ни пути, ни свежести.
+const FIRST_SIDE_EDGE = 0.75;               // сборка 123: до первого переворота — полоса кромки шире (середина — четверть полуширины)
 const ENVELOPE_EDGE = 0.30;                 // доля полуширины конверта: глубже от кромки — «середина»
 const STROKE_PAUSE_MS = 40, FOLD_PREVIEW_DELAY_MS = 110, DISH_STALL_CSS = 100;   // CSS px/с: медленнее за разрыв — палец стоял
 function dishEvStep(g){ return Math.min(60, Math.max(4, g.dtAvg || 16.7)); }
@@ -2654,7 +2659,8 @@ function endDishGesture(time){
       logPanGesture(startRemoval(g.slide) ? "remove" : "carry-refused",f,{...extra,carry:true,...at});
     } else {
       dishBack={slide:g.slide,t0:performance.now()};
-      logPanGesture("carry-back",f,{...extra,carry:true}); dishNote("неси дальше — на стол");
+      logPanGesture("carry-back",f,{...extra,carry:true});
+      if(dish.flips>0) dishNote("неси дальше — на стол");   // сборка 123: до первого переворота этого совета нет — звать надо переворачивать
     }
     return;
   }
@@ -3836,11 +3842,17 @@ function cornerLiftCap(){
 }
 // Сборка 121: касание на поднятом подсказкой угле (cues.js держит cornerLift.cue) — шапка угла (cornerLiftCap().P)
 // или круг радиусом CORNER_CUE_HIT катета у его вершины (палец шире шапки). Только у готового конверта на таве.
-const CORNER_CUE_HIT = 0.9;
+// Сборка 123 (свежий глаз 3: мах чуть левее уголка не засчитался): круг у вершины не меньше CORNER_CUE_CSS
+// CSS px — палец ставят рядом с уголком, а не на нём.
+const CORNER_CUE_HIT = 0.9, CORNER_CUE_CSS = 40;
+function cornerCueCss(){
+  try{ const r=cv.getBoundingClientRect(), k=r.width/cv.width, sc=dishPose().scale*k; return sc>0 ? CORNER_CUE_CSS/sc : 0; }
+  catch(e){ return 0; }
+}
 function cornerCueAt(q){
   if(!cornerLift || !cornerLift.cue || phase!=="PAN" || !dish || dish.mode!=="fold" || !envelopeDone()) return false;
   const cap=cornerLiftCap(); if(!cap) return false;
-  return pointInPoly(cap.P,q.x,q.y) || Math.hypot(q.x-cap.V.x,q.y-cap.V.y)<=cap.leg*CORNER_CUE_HIT;
+  return pointInPoly(cap.P,q.x,q.y) || Math.hypot(q.x-cap.V.x,q.y-cap.V.y)<=Math.max(cap.leg*CORNER_CUE_HIT, cornerCueCss());
 }
 // Цвета угла в точке q (середина шапки): верх — верхняя грань теста, низ — самая нижняя грань
 // (порядок граней — снизу вверх), её сторона на стали с румянцем.
@@ -8381,7 +8393,24 @@ function drawStretchTarget(g, sx, sy){
   }
   const at = (th, k)=>{ const r = targetAt(th)*(k||1), x = c2.x + Math.cos(th)*r, y = c2.y + Math.sin(th)*r; return { x:R_(prX(x,y)), y:D_(prY(x,y)) }; };
   const arc = (a0, a1, n, k)=>{ g.beginPath(); for(let i=0;i<=n;i++){ const p = at(a0 + (a1-a0)*i/n, k); if(i) g.lineTo(p.x,p.y); else g.moveTo(p.x,p.y); } g.stroke(); };
-  arc(0, Math.PI*2, 96);
+  if(stepNo===2){
+    // Сборка 123 (свежий глаз 3: «тесто на глаз заполнило рамку, а «готово» нет — не видно, чего не хватает»): по
+    // секторам кромки (rimProfile, те же RIM_BINS, что у sheetFill): дотянутый до READY_FILL кусок рамки — сплошной,
+    // недотянутый — пунктир, который пульсирует. Тянуть — туда, где пульсирует.
+    const prof = rimProfile(), reached = b => prof[b] >= READY_FILL*targetAt((b + 0.5)/RIM_BINS*2*Math.PI - Math.PI);
+    const pulse = 0.45 + 0.55*Math.abs(Math.sin(performance.now()/1000*3.2)), base = Number.isFinite(g.globalAlpha) ? g.globalAlpha : 1, dash = [R_(10), R_(8)];
+    let b0 = 0; while(b0 < RIM_BINS && reached(b0) === reached((b0 + RIM_BINS - 1) % RIM_BINS)) b0++;
+    if(b0 >= RIM_BINS) b0 = 0;                                  // вся рамка одного цвета — одна дуга
+    for(let n = 0; n < RIM_BINS;){
+      const st = (b0 + n) % RIM_BINS, on = reached(st); let len = 0;
+      while(n + len < RIM_BINS && reached((b0 + n + len) % RIM_BINS) === on) len++;
+      const a0 = st/RIM_BINS*2*Math.PI - Math.PI, a1 = a0 + len/RIM_BINS*2*Math.PI;
+      g.setLineDash(on ? [] : dash); g.globalAlpha = base*(on ? 1 : pulse);
+      arc(a0, a1, Math.max(2, Math.round(96*len/RIM_BINS)));
+      n += len;
+    }
+    g.globalAlpha = base;
+  } else arc(0, Math.PI*2, 96);
   g.setLineDash([]);
   // Сборка 94 (ревью 18.11, кадр c): у готового листа эти дуги читались оранжевой рамкой выделения.
   // Они нужны, пока углы дотягиваются (шаг 2); на шаге 3 жест уже другой — нести на таву.

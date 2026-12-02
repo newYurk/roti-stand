@@ -729,6 +729,10 @@ test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until t
     assert.equal(h.run('clarityGoalOn()'), false, 'the first ball is in work: no sign');
     assert.equal(h.run('clarityWish()'), null, 'no cloud before she comes');
     arrive(h); assert.equal(h.run('clarityWish()'), 'want', 'she waits: a crisp roti in the cloud');
+    // build 123 (fresh eyes 3: «she frowns with a fist for no reason»): while she knocks, her cloud shows the roti and the flip arrow
+    h.run('guestKnock(GUEST_KNOCK_S,"knock")'); assert.equal(h.run('clarityWish()'), 'want', 'a knock over the open sheet: no flip arrow yet'); until(h, 'gKnock<=0');
+    envelope(h); h.run('guestKnock(GUEST_KNOCK_S,"again")'); assert.equal(h.run('clarityWish()'), 'flip', 'knocking at the finished envelope, top not done: «переверни» in the cloud');
+    h.tick(2, 1 / 60, true); until(h, 'gKnock<=0'); assert.equal(h.run('clarityWish()'), h.run('guestUrging()') ? 'flip' : 'want', 'between knocks: the arrow stays only while she urges (fist on the counter)');
     h.tick(2, 1 / 60, true); const B = h.J('claritySpots().bubble');
     const G = h.gs();
     assert.ok(B && B.x - B.rx > 0 && B.x + B.rx < w && B.y - B.ry > 0 && B.y + B.ry < G.counterTop, `the cloud is on screen, above the counter (${JSON.stringify(B)})`);

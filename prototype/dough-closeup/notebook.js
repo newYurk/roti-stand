@@ -35,6 +35,11 @@ let nbEvents = [];                   // журнал тетради: храни�
 // Живёт только в кадре: открыта ли (0 нет, 1 — открыла рука, 2 — приоткрылась сама), выезд листа 0…1,
 // остаток показа, страница, палец на листе, пальцы на экране (сама она не открывается под пальцем).
 let nbMode = 0, nbAnim = 0, nbPeek = 0, nbPage = 0, nbDrag = null, nbOpenAt = 0;
+// Сборка 123 (свежий глаз 3: «тетрадь открылась сама посреди игры и закрылась — фраза отвечает на вопрос, которого не было»):
+// сама она больше не открывается. В тот же момент, что раньше (после первого ответа Сом), тетрадь на столе подпрыгивает
+// и над ней мерцает звёздочка NB_NUDGE_S секунд — «тут записано»; строку «помнит сама» игрок видит, когда откроет сам.
+const NB_NUDGE_S = 2.2;
+let nbNudge = 0;
 let nbQuiet = NB_QUIET_S;            // сколько ещё ждать до показа «сама»: заводится подачей и загрузкой страницы
 const nbTouches = new Set();
 const nbPics = new Map();            // data URL → Image
@@ -159,7 +164,7 @@ function notebookNewEvening(from, wasOver){
   if(NB.cur && !wasOver && from === "radio") NB.evenings.pop();
   NB.cur = false; NB.peeked = false;
   while(NB.evenings.length > NB_EVENINGS) NB.evenings.shift();   // хранится семь оконченных вечеров
-  nbMode = 0; nbAnim = 0; nbPeek = 0; nbDrag = null; nbPage = nbPages().length - 1; nbQuiet = NB_QUIET_S;
+  nbMode = 0; nbAnim = 0; nbPeek = 0; nbNudge = 0; nbDrag = null; nbPage = nbPages().length - 1; nbQuiet = NB_QUIET_S;
 }
 
 // ─────────────────────────── открыть и закрыть
@@ -186,6 +191,7 @@ function nbTurn(d){
 function notebookUpdate(dt){
   if(eveDev){ if(nbMode){ nbMode = 0; nbDrag = null; } nbAnim = 0; return; }
   nbAnim = Math.max(0, Math.min(1, nbAnim + (nbMode ? dt : -dt)/NB_SLIDE_S));
+  if(nbNudge > 0) nbNudge = Math.max(0, nbNudge - dt);
   if(nbMode === 2){ nbPeek -= dt; if(nbPeek <= 0) nbClose("auto"); return; }
   // Сама — один раз за вечер: Сом ответила в первый раз, ответ отстоял, прошло 2,5 с после подачи (или
   // после загрузки страницы: ответ Сом перезагрузку не переживает, и без этой паузы лист выезжал на первом
@@ -195,7 +201,7 @@ function notebookUpdate(dt){
   if(nbQuiet > 0){ nbQuiet -= dt; return; }
   const radio = eveEl("radioSheet");
   if(EVE.lamp && !EVE.lid && !EVE.over && !EVE.ball && nbTouches.size === 0 && (!radio || radio.hidden)
-    && typeof GST !== "undefined" && GST.answers.length >= 1 && gAnswer <= 0) nbOpen("peek");
+    && typeof GST !== "undefined" && GST.answers.length >= 1 && gAnswer <= 0){ NB.peeked = true; nbNudge = NB_NUDGE_S; nbLog("nudge"); }
 }
 
 // ─────────────────────────── раскладка (пиксели холста)
@@ -236,7 +242,7 @@ function nbCardBox(N, i){
 function notebookSpots(){
   const G = eveGeo(), N = nbGeo(G), r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
   const c = p => ({ x:r.left + p.x*k, y:r.top + p.y*ky }), pages = nbPages(), pg = pages[Math.min(nbPage, pages.length - 1)];
-  return { open:nbMode, anim:nbAnim, page:nbPage, pages:pages.length, peeked:NB.peeked, item:c(N.item),
+  return { open:nbMode, anim:nbAnim, page:nbPage, pages:pages.length, peeked:NB.peeked, nudge:+nbNudge.toFixed(2), item:c(N.item),
     itemBox:{ ...c({ x:N.item.x0, y:N.item.y0 }), w:N.item.w*k, h:N.item.h*ky },
     sheet:{ x0:r.left + N.sheet.x0*k, x1:r.left + N.sheet.x1*k, y0:r.top + N.sheet.y0*ky, h:N.sheet.h*ky },
     leftPage:c({ x:(N.left.x0 + N.left.x1)/2, y:(N.left.y0 + N.left.y1)/2 }),
@@ -303,6 +309,20 @@ function notebookUp(id, cx, cy, cancel){
 function notebookDrawItem(g, sx, sy, G){
   if(eveDev) return;
   const I = nbGeo(G).item, u = G.u;
+  g.save();
+  if(nbNudge > 0){
+    // сборка 123: «тут записано» — тетрадь подпрыгивает (три раза, затухая), над ней мерцает звёздочка мелом
+    const t = NB_NUDGE_S - nbNudge, k = nbNudge/NB_NUDGE_S, hop = Math.abs(Math.sin(t*Math.PI*2.2))*6*u*k;
+    g.translate(0, -hop*sy);
+    const sx0 = (I.x0 + I.w + 2*u)*sx, sy0 = (I.y0 - 4*u)*sy, r = (4 + 2*Math.abs(Math.sin(t*7)))*u*sx;
+    g.save(); g.strokeStyle = "#fff6dc"; g.lineWidth = Math.max(1.2, 1.8*u*sx); g.lineCap = "round"; g.globalAlpha = 0.5 + 0.5*k;
+    g.beginPath(); for(let i = 0; i < 4; i++){ const a = i*Math.PI/4; g.moveTo(sx0 - Math.cos(a)*r, sy0 - Math.sin(a)*r); g.lineTo(sx0 + Math.cos(a)*r, sy0 + Math.sin(a)*r); } g.stroke();
+    g.restore();
+  }
+  notebookDrawItemAt(g, sx, sy, I, u);
+  g.restore();
+}
+function notebookDrawItemAt(g, sx, sy, I, u){
   if(nbCrayon()){
     // сборка 111: мелком — рваный край, штрих и контур, как у радио рядом; обложка синяя (макет H), место и размер прежние
     const R = (x, y, w, h, fill) => crayonRect(g, x*sx, y*sy, w*sx, h*sy, fill);

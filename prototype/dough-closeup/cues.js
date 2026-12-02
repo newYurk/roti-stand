@@ -9,8 +9,9 @@
    — роти жарится (конверт сложен, лежит на таве): над ним три струйки пара;
    — низ готов, верх ещё нет: ближний правый угол сам приподнимается и показывает румяную изнанку (тот же
      cornerLift, что от касания края, — только картинка), от угла — пунктирная стрелка «мах от края»;
-   — обе стороны готовы (приговор «хруст», тот же fryVerdict, что у строки и у Сом): кольцо на
-     середине роти и пунктирная стрелка на стол — «бери за середину и снимай»;
+   — обе стороны хотя бы «бледные» (сборка 123; было — только «хруст»): кольцо на середине роти и пунктирная
+     стрелка на стол — «можно снимать» (Сом кивнёт); приговор «хруст» (тот же fryVerdict, что у строки и у Сом) —
+     вдобавок лучики хруста по бокам роти, как в её облаке: дождался лучиков — будет сердце;
    — роти на доске, не нарезан: намеченные пунктиром резы от края до края (один вдоль, два поперёк; сделанный
      рез свою линию снимает) и, пока нет ни одного реза, нож справа от доски у конца линии «вдоль»;
    — роти нарезан и лежит на лотке: кольцо на его середине (там его берут) и пунктирная дуга вверх — к тёте Сом,
@@ -36,6 +37,7 @@ let cueFry = { at:-1e9, v:null };                  // приговор жарк�
 let cueShown = null;                               // что нарисовано в последнем кадре — для проверок (cueSpots)
 let cueKnifeImg = null;
 
+function cueIdleMs(){ return performance.now() - Math.max(cueAt, eveIdleAt); }   // сборка 123: milk.js прячет свою подсказку, когда зовёт стрелка
 function cueLook(){ return typeof crayonOn !== "undefined" && crayonOn; }
 function cueWordless(){ return cueLook() && !eveDev; }
 function cueQuiet(line){ return cueWordless() && typeof line === "string" && CUE_QUIET.some(w => line.startsWith(w)); }
@@ -52,13 +54,19 @@ function cueWants(){
   if(dish.mode === "cut"){
     if(!dish.cutBounds) return null;
     if(!cutEnough()) return { cut:true };                            // сборка 118: резы — сразу, как роти лёг на доску
-    return idle >= CUE_MS && dish.tray && dish.cutCenter ? { serve:true } : null;      // нарезан и съехал на лоток: неси
+    // сборка 123 (свежий глаз 3: «после нарезки сразу две подсказки»): пока зовёт сгущёнка (milk.js), стрелка к Сом ждёт
+    // обычный простой CUE_MS — и сгущёнка тогда прячется; сгущёнку уже лили (или её подсказки нет) — стрелка сразу.
+    const milkFirst = typeof milkPoured === "function" && !milkPoured() && typeof milkHintOn === "function";
+    return idle >= (milkFirst ? CUE_MS : CUE_FAST_MS) && dish.tray && dish.cutCenter ? { serve:true } : null;      // нарезан и съехал на лоток: неси
   }
   if(dish.mode !== "fold" || phase !== "PAN" || !dish.thermal || !envelopeDone()) return null;
   if(now - cueFry.at > 250 || cueFry.faces !== dish.faces){
     const b = dishSideMean("cook", "contactWeights"), t = dishSideMean("cook", "topWeights"), v = fryVerdict(b, t, +dishCrisp.toFixed(1));
-    const take = v === "crunch";                                     // #119: горелого нет — снимать зовёт только хруст
-    cueFry = { at:now, faces:dish.faces, v:{ steam:true, take, flip:!take && fryStep(b) >= 2 && fryStep(t) < 2 } };
+    // Сборка 123 (свежий глаз 3: «всё получило одинаковое сердечко — улучшать нечего»): «можно снимать» — уже когда
+    // обе стороны хотя бы «бледные» (съедобно: Сом кивнёт), а хруст, который она любит, виден отдельно — лучики
+    // хруста вокруг роти на таве, те же, что в её облаке. Снял по кольцу без лучиков — кивок; дождался лучиков — сердце.
+    const lo = Math.min(fryStep(b), fryStep(t)), crunch = v === "crunch", take = crunch || lo >= 1;
+    cueFry = { at:now, faces:dish.faces, v:{ steam:true, take, crunch, flip:!take && fryStep(b) >= 2 && fryStep(t) < 2 } };
   }
   if(cueFry.v.take) return cueFry.v;                                 // сборка 118: «готово» — сразу, уголок уже не зовёт
   return idle >= CUE_MS ? cueFry.v : null;
@@ -200,7 +208,7 @@ function cueDraw(g, sx, sy, G){
   cueShown = null;
   if(!W || typeof g.setLineDash !== "function") return;
   const S = cueScreen(), hull = dish.hull.map(S), B = cueBox(hull), breath = 0.80 + 0.12*Math.sin(now/1000*2.2);
-  const shown = cueShown = { steam:!!W.steam, flip:null, take:null, cut:null, serve:null };
+  const shown = cueShown = { steam:!!W.steam, flip:null, take:null, crunch:false, cut:null, serve:null };
   g.save(); g.lineCap = "round"; g.lineJoin = "round";
   if(dish.mode === "fold" && panKnock) g.translate(0, -panKnock*sy);   // стук Сом: роти подпрыгнул — рисунок вместе с ним
   if(W.steam) cueSteam(g, sx, sy, B, u, al.steam);
@@ -224,7 +232,16 @@ function cueDraw(g, sx, sy, G){
     cueRing(g, sx, sy, R, u, al.take*breath);
     const from = { x:B.x, y:B.y1 + 9*u }, to = { x:G.work.x, y:G.work.y - 4*u };
     cueArrow(g, sx, sy, [from, { x:(from.x + to.x)/2, y:(from.y + to.y)/2 }, to], u, al.take*breath);
-    shown.take = { at:{ x:R.x, y:R.y }, from, to };
+    shown.take = { at:{ x:R.x, y:R.y }, from, to, crunch:!!W.crunch };
+  }
+  if(W.take && W.crunch){
+    // сборка 123: хруст дошёл — лучики хруста по бокам роти мигают, как у роти в облаке Сом (clarity.js, clarityRoti)
+    const a = al.take*(0.55 + 0.45*Math.abs(Math.sin(now/1000*3))), hw = (B.x1 - B.x0)/2, hh = (B.y1 - B.y0)/2, lw = Math.max(1.5, 2.4*u*sx);
+    for(const sgn of [-1, 1]) for(const ang of [-0.55, 0, 0.55]){
+      const c = Math.cos(ang), si = Math.sin(ang), x0 = B.x + sgn*(hw + 5*u)*c, y0 = B.y + (hh*0.7 + 3*u)*si, x1 = B.x + sgn*(hw + 15*u)*c, y1 = B.y + (hh*0.7 + 11*u)*si;
+      cueStroke(g, () => { g.moveTo(x0*sx, y0*sy); g.lineTo(x1*sx, y1*sy); }, lw, a, null);
+    }
+    shown.crunch = true;
   }
   if(W.cut){
     const F = cueCutFrame(), L = cueCutLines(F), lw = Math.max(1.5, 2.2*u*sx);
@@ -290,7 +307,7 @@ function cueSpots(){
   return { on:!!W, idle:Math.round(performance.now() - Math.max(cueAt, eveIdleAt)), fingers:cueFingers,
     steam:!!(s && s.steam), corner:!!(cornerLift && cornerLift.cue),
     flip:s && s.flip ? { from:c(s.flip.from), to:c(s.flip.to) } : null,
-    take:s && s.take ? { at:c(s.take.at), from:c(s.take.from), to:c(s.take.to) } : null,
+    take:s && s.take ? { at:c(s.take.at), from:c(s.take.from), to:c(s.take.to), crunch:!!s.take.crunch } : null, crunch:!!(s && s.crunch),
     serve:s && s.serve ? { at:c(s.serve.at), from:c(s.serve.from), to:c(s.serve.to), aim:c(s.serve.aim), som:s.serve.som } : null,
     cut:s && s.cut ? { lines:s.cut.lines.map(q => ({ a:c(q.a), b:c(q.b), along:q.along })), knife:c(s.cut.knife) } : null };
 }
