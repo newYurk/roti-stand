@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 // Batch «ЖАРКА», build 78 (playtest 17.11.2026, items 1–7 of runs/playtest-2026-11-17/SUMMARY.md):
-// frying is short, visible and can be spoiled. What this file holds:
-//   F1 times: «приготовленное» on the steel side ~20 s, «горелое» ~60 s; a flip in time is the fast path;
+// frying is short, visible and can be spoiled. #119 (decision 01.12, «роти испортить нельзя»): it can NOT be spoiled
+// any more — the colour stops just past «зажаренное» (COOK_CAP 0.6 < «горелое» 1.10) and Som takes any roti.
+// What this file holds:
+//   F1 times: «приготовленное» on the steel side ~20 s, «зажаренное» ~30 s, never «горелое» (held 120 s); a flip in
+//      time is the fast path;
 //   F2 one ladder for the words of the stand and for Aunt Som; the line names only what is seen;
 //   F3 the flick on the finished envelope: 575 px/s, a near miss is shown, never a fifth fold;
 //   F4 margarine: a puddle on bare steel, a stroke from the block is never a fold, 3 strokes — crunch
-//      (also right after the folds, on both screens); a raw roti refused by Som goes back on the tava;
-//   F5 the look: the browning rim, the burnt colour, the open sheet turning matte, smoothed patches.
+//      (also right after the folds, on both screens);
+//   F5 the look: the browning rim, the colour stopping at the cap, the open sheet turning matte, smoothed patches;
+//   F6 a raw roti: carried back to the tava it fries on; served raw, Som takes it with a nod (#119: no refusal).
 // Pure Node/vm with the mocks of model-regression.cjs, as guest-regression.cjs: stand.js, banana.js,
 // egg.js, evening.js and guest.js in ONE context; every action of the player goes through the stand's
 // real window touch handlers. This is not a browser: how it LOOKS is checked live, by screenshots.
@@ -210,26 +214,33 @@ const lum = c => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 // (FILL_FRY_SLICES in stand.js), so the model times hold with it. `egg` adds the second tap (the egg over the heap).
 function fried(h, { banana = true, egg = false } = {}) { light(h); onPan(h); if (banana) tap(h, h.spots().pan); if (egg) tap(h, h.spots().pan); envelope(h); }
 
-test('F1', 'times by the model: the steel side is «приготовленное» in ~20 s and «горелое» in ~60 s; without a flip the top of a quickly folded envelope stays raw; after a flick the new bottom is «бледное» within seconds', () => {
+test('F1', 'times by the model: the steel side is «приготовленное» in ~20 s and «зажаренное» in ~30 s, and held on the tava for 120 s (twice the old burn time) it is still «зажаренное» — never «горелое» (#119); without a flip the top of a quickly folded envelope stays raw; after a flick the new bottom is «бледное» within seconds', () => {
   const h = guest(); fried(h);
   const heap = h.J('(dish.filling||[]).map(f=>f.kind||"banana")').join(',');
   assert.ok(/banana/.test(heap), `the tap laid the heap (${heap})`);
   const folded = h.run('dish.panTime'), at = {};
-  for (const [s, name] of [[1, 'pale'], [2, 'cooked'], [3, 'fried'], [4, 'burnt']]) { until(h, `fryStep(meanCook())>=${s}`, 60 * 120); at[name] = +h.run('dish.panTime').toFixed(1); }
+  for (const [s, name] of [[1, 'pale'], [2, 'cooked'], [3, 'fried']]) { until(h, `fryStep(meanCook())>=${s}`, 60 * 120); at[name] = +h.run('dish.panTime').toFixed(1); }
   assert.ok(at.cooked >= 13 && at.cooked <= 24, `«приготовленное» at 13–24 s of pan time (${at.cooked})`);
-  assert.ok(at.burnt >= 45 && at.burnt <= 70, `«горелое» at 45–70 s (${at.burnt})`);
-  assert.ok(at.burnt - at.cooked >= 30, 'more than half a minute between «приготовленное» and «горелое»');
+  assert.ok(at.fried >= at.cooked + 5 && at.fried <= 45, `«зажаренное» at most 45 s (${at.fried})`);
+  // #119 (was: «горелое» at 45–70 s, more than half a minute after «приготовленное»): the colour stops at COOK_CAP, just
+  // past «зажаренное» and well below «горелое»; held on one side for 120 s it does not darken any further
+  assert.ok(h.run('COOK_CAP') > h.run('FRY_STEPS[2]') && h.run('COOK_CAP') < h.run('FRY_STEPS[3]'), 'the cap is past «зажаренное» and below «горелое»');
+  until(h, 'dish.panTime>=120', 60 * 200);
+  const held = h.J('{t:dish.panTime,mean:meanCook(),max:Math.max(...dish.thermal.filter(Boolean).flatMap(t=>t.cook))}');
+  assert.equal(h.run(`fryStep(${held.mean})`), 3, `held ${held.t.toFixed(0)} s on one side: «зажаренное», not «горелое» (${held.mean.toFixed(3)})`);
+  assert.ok(held.max <= h.run('COOK_CAP') + 1e-9, `no spot of it past the cap (${held.max.toFixed(3)})`);
+  at.held = +held.mean.toFixed(3);
   // the heap and the egg over it (two taps): the same windows — a heap must not make frying longer (build 85b)
   const e = guest(); fried(e, { egg: true });
   const fill = e.J('(dish.filling||[]).map(f=>f.kind||"banana")'), nb = fill.filter(k => k === 'banana').length, ne = fill.filter(k => k === 'egg').length;
   assert.ok(nb >= 10 && ne >= 1, `two taps: heap and egg (${nb}+${ne})`);
-  const ate = {}; for (const [s, name] of [[2, 'cooked'], [4, 'burnt']]) { until(e, `fryStep(meanCook())>=${s}`, 60 * 120); ate[name] = +e.run('dish.panTime').toFixed(1); }
+  const ate = {}; for (const [s, name] of [[2, 'cooked'], [3, 'fried']]) { until(e, `fryStep(meanCook())>=${s}`, 60 * 120); ate[name] = +e.run('dish.panTime').toFixed(1); }
   assert.ok(ate.cooked >= 13 && ate.cooked <= 24, `heap+egg: «приготовленное» at 13–24 s (${ate.cooked})`);
-  assert.ok(ate.burnt >= 45 && ate.burnt <= 70, `heap+egg: «горелое» at 45–70 s (${ate.burnt})`);
+  assert.ok(ate.fried <= 45, `heap+egg: «зажаренное» at most 45 s (${ate.fried})`);   // #119: was «горелое» at 45–70 s
   const topNoFlip = h.run('dishSideMean("cook","topWeights")');
-  assert.equal(h.run(`fryStep(${topNoFlip})`), 0, `never flipped: the top is still raw at ${at.burnt} s (${topNoFlip.toFixed(3)})`);
-  assert.equal(h.run('guestVerdict(meanCook(),dishSideMean("cook","topWeights"),0)'), 'burnt');
-  assert.ok(h.run('COOK_CAP') > h.run('FRY_STEPS[3]'), 'the colour goes on past «горелое»');
+  assert.equal(h.run(`fryStep(${topNoFlip})`), 0, `never flipped: the top is still raw at ${held.t.toFixed(0)} s (${topNoFlip.toFixed(3)})`);
+  // #119 (was: 'burnt', and «the colour goes on past «горелое»»): one side «зажаренное», the other raw — a nod
+  assert.equal(h.run('guestVerdict(meanCook(),dishSideMean("cook","topWeights"),0)'), 'nod');
   // the flip in time
   const q = guest(); fried(q);
   until(q, 'fryStep(meanCook())>=2'); const tA = q.run('dish.panTime');
@@ -262,10 +273,10 @@ test('F1', 'times by the model: the steel side is «приготовленное
   u.run('undoDish()'); u.frames(30); assert.equal(u.run('envelopeDone()'), false);
   assert.ok(u.run('Math.max(...dish.thermal.filter(Boolean).map(t=>Math.max(t.cook[0],t.cook[1])))') >= before, 'the cap stops the browning, it does not lower it');
   h.tick(2, 1 / 60, true); q.tick(2, 1 / 60, true); o.tick(2, 1 / 60, true); assert.equal(h.run('loopErrs') + q.run('loopErrs') + o.run('loopErrs'), 0);
-  return { summary: `heap ${heap.split(',').length} slices; folded at ${folded.toFixed(1)} s; steel side: бледное ${at.pale} s, приготовленное ${at.cooked} s, зажаренное ${at.fried} s, горелое ${at.burnt} s of pan time; flip at ${tA.toFixed(1)} s → new bottom бледное +${tB.toFixed(1)} s (crunch with margarine at ${(tA + tB).toFixed(1)} s), приготовленное +${tB2.toFixed(1)} s (crunch at ${(tA + tB2).toFixed(1)} s); open sheet 25 s → colour ${openCook.toFixed(3)} (cap ${o.run('OPEN_COOK_CAP')}); folded at ${lazyT.toFixed(1)} s: bottom ${lazy.bottom.toFixed(3)}, top ${lazy.top.toFixed(3)}, no crunch without a flip; heap ${nb} + egg ${ne}: приготовленное ${ate.cooked} s, горелое ${ate.burnt} s (filling factor ${e.run('fillFryK()').toFixed(3)})` };
+  return { summary: `heap ${heap.split(',').length} slices; folded at ${folded.toFixed(1)} s; steel side: бледное ${at.pale} s, приготовленное ${at.cooked} s, зажаренное ${at.fried} s, held 120 s: ${at.held} (cap ${h.run('COOK_CAP')}, never горелое); flip at ${tA.toFixed(1)} s → new bottom бледное +${tB.toFixed(1)} s (crunch with margarine at ${(tA + tB).toFixed(1)} s), приготовленное +${tB2.toFixed(1)} s (crunch at ${(tA + tB2).toFixed(1)} s); open sheet 25 s → colour ${openCook.toFixed(3)} (cap ${o.run('OPEN_COOK_CAP')}); folded at ${lazyT.toFixed(1)} s: bottom ${lazy.bottom.toFixed(3)}, top ${lazy.top.toFixed(3)}, no crunch without a flip; heap ${nb} + egg ${ne}: приготовленное ${ate.cooked} s, зажаренное ${ate.fried} s (filling factor ${e.run('fillFryK()').toFixed(3)})` };
 });
 
-test('F2', 'one ladder and plain words: the line says nothing about frying until the envelope is done, never «можно начинку» or «→ сырое»; silent when the steel side is done (build 88: the lifted corner shows it); what it calls ready is a crunch for Som', () => {
+test('F2', 'one ladder and plain words: the line says nothing about frying until the envelope is done, never «можно начинку» or «→ сырое»; silent when the steel side is done (build 88: the lifted corner shows it); what it calls ready is a crunch for Som; left on for 120 s — no «горит» (#119)', () => {
   const h = guest(); light(h); onPan(h);
   const seen = new Set(), note = () => { const m = live(h); if (m) seen.add(m); };
   for (let i = 0; i < 60; i++) { h.frames(1); note(); }
@@ -288,9 +299,11 @@ test('F2', 'one ladder and plain words: the line says nothing about frying until
   assert.equal(h.run(`guestVerdict(${ready.bottom},${ready.top},0)`), 'crunch', 'ready by the line = crunch for Som (the same thresholds)');
   assert.ok(ready.bottom >= h.run('FRY_STEPS[1]') && ready.bottom < h.run('FRY_STEPS[1]') + 0.02, 'said the moment the second side is «приготовленное»');
   assert.equal(h.run('fryVerdict(0.3,0.1,5)'), 'crunch'); assert.equal(h.run('fryVerdict(0.3,0.1,4.9)'), 'nod'); assert.equal(h.run('fryVerdict(0.3,0.05,9)'), 'nod');
-  until(h, 'fryStep(meanCook())>=4', 60 * 120); h.frames(2); note();
-  assert.equal(live(h), 'край чёрный — горит');
-  assert.ok(lum(h.J('cookColor([227,213,178],FRY_STEPS[3])')) < 60, 'and at «горелое» the colour IS black, not dark brown');
+  // #119 (was: on to «горелое» → «край чёрный — горит», the colour black): left on the tava for 120 s of pan time it never
+  // burns, and the line never says so
+  while (h.run('dish.panTime') < 120) { h.frames(1); note(); }
+  assert.ok(h.run('fryStep(meanCook())') < 4 && h.run('fryStep(dishSideMean("cook","topWeights"))') < 4, 'left on the tava for 120 s: not burnt');
+  assert.ok([...seen].every(m => !/горит|чёрн/.test(m)), `no «край чёрный — горит» (${[...seen].join(' / ')})`);
   const all = [...seen];
   for (const m of all) assert.ok(!/можно начинку|→|сырое|подсыхает|дальше темнеть/.test(m), `no old frying words: ${m}`);
   for (const m of all) assert.ok(m !== 'мах от края — перевернуть', 'no call to flip a raw roti');
@@ -456,7 +469,7 @@ test('F4', 'margarine: a stroke from the block over bare steel leaves a flat tra
   return { summary: out.join(' · ') };
 });
 
-test('F5', 'the look, as numbers: the rim of the top takes the colour of the steel side and creeps inward; no rim once the top is the darker side; burnt is darker than fried; the open sheet turns matte in 2–3 s; patches over the filling are smoothed for the eye, not in the cut', () => {
+test('F5', 'the look, as numbers: the rim of the top takes the colour of the steel side and creeps inward; no rim once the top is the darker side; held 120 s the rim stays golden-brown, no darker than at «зажаренное» (#119; was: burnt is darker than fried); the open sheet turns matte in 2–3 s; patches over the filling are smoothed for the eye, not in the cut', () => {
   const h = guest(); fried(h);
   const probe = `(()=>{const L=dishLook();let edge=null,mid=null;
     for(const f of dish.faces){ if(f.kind!=="dough"||!dish.topWeights[f.source][f.turned?0:1]) continue; const R=rimDist(f,dish.hull);
@@ -467,14 +480,15 @@ test('F5', 'the look, as numbers: the rim of the top takes the colour of the ste
   until(h, 'fryStep(meanCook())>=1'); const p1 = h.J(probe);
   until(h, 'fryStep(meanCook())>=2'); const p2 = h.J(probe);
   until(h, 'fryStep(meanCook())>=3'); const p3 = h.J(probe);
-  until(h, 'fryStep(meanCook())>=4', 60 * 120); const p4 = h.J(probe);
+  until(h, 'dish.panTime>=120', 60 * 200); const p4 = h.J(probe);   // #119: was «until «горелое»» — it never comes
   assert.equal(p2.rim, true, 'the rim is on while the steel side is darker than the top');
   assert.ok(p1.rimW < p2.rimW && p2.rimW < p3.rimW, `the rim creeps inward: ${[p1, p2, p3].map(p => p.rimW.toFixed(3)).join(' → ')}`);
   const L = [p0, p1, p2, p3, p4].map(p => lum(p.edge));
   assert.ok(L[1] <= L[0], 'at «бледное» the edge is barely tinted');
-  for (let i = 2; i < L.length; i++) assert.ok(L[i] < L[i - 1] - 8, `from «приготовленное» on the edge darkens with every step: ${L.map(v => v.toFixed(0)).join(' → ')}`);
+  for (let i = 2; i < 4; i++) assert.ok(L[i] < L[i - 1] - 8, `from «приготовленное» on the edge darkens with every step: ${L.map(v => v.toFixed(0)).join(' → ')}`);
   assert.ok(lum(p2.mid) > lum(p2.edge) + 20, 'inside the rim the top stays pale: it is the rim that tells');
-  assert.ok(lum(p4.edge) < 95, `burnt reads dark (${lum(p4.edge).toFixed(0)})`);
+  // #119 (was: «burnt reads dark», edge luminance < 95): held 120 s the edge is a little past «зажаренное» and stops there
+  assert.ok(L[4] > 95 && L[4] >= L[3] - 15, `held 120 s: the edge stays golden-brown (${L[3].toFixed(0)} at «зажаренное» → ${L[4].toFixed(0)})`);
   assert.ok(p2.edge[0] - p2.edge[2] > p0.edge[0] - p0.edge[2] + 40, 'and warm: gold, not grey');
   // after a flip the top is the browned side itself: no rim
   const q = guest(); fried(q); until(q, 'fryStep(meanCook())>=2');
@@ -494,11 +508,12 @@ test('F5', 'the look, as numbers: the rim of the top takes the colour of the ste
   assert.ok(s.n >= 20, `there are pale patches over the filling (${s.n} faces of ${s.all})`);
   assert.ok(s.seen < s.own * 0.8, `the pale patches are evener for the eye than the raw numbers (sd ${s.seen.toFixed(1)} vs ${s.own.toFixed(1)})`);
   // the colour scale
-  // changed after the review of 17.11: the scale reaches black at «горелое» (1.12; it used to creep there by 1.3,
-  // and «край чёрный — горит» stood over a dark brown rim), then stays black
-  const scale = h.J('[0,0.2,0.4,0.6,0.8,1.0,1.06,1.12].map(c=>cookColor([227,213,178],c))').map(lum);
-  for (let i = 1; i < scale.length; i++) assert.ok(scale[i] < scale[i - 1], 'darker with every step of colour, past «зажаренное» too');
-  assert.equal(lum(h.J('cookColor([227,213,178],1.4)')), scale.at(-1), 'black stays black');
+  // #119 (was, after the review of 17.11: the scale reaches black at «горелое» 1.12, then stays black): the scale
+  // darkens up to COOK_CAP and stands there — golden-brown, not dark; nothing past the cap is ever drawn darker
+  const scale = h.J('[0,0.2,0.4,COOK_CAP].map(c=>cookColor([227,213,178],c))').map(lum);
+  for (let i = 1; i < scale.length; i++) assert.ok(scale[i] < scale[i - 1], 'darker with every step of colour up to the cap');
+  assert.ok(scale.at(-1) > 100, `at the cap the colour is golden-brown, not dark (${scale.at(-1).toFixed(0)})`);
+  for (const c of [0.8, 1.1, 1.4]) assert.equal(lum(h.J(`cookColor([227,213,178],${c})`)), scale.at(-1), `past the cap (${c}) no darker`);
   // the open sheet: translucent → matte
   const o = guest(); light(o); onPan(o);
   const set = () => o.run('(()=>{let s=0,n=0;for(const f of dish.faces) if(f.kind==="dough"){s+=doughSet(f);n++;} return s/n})()');
@@ -511,7 +526,11 @@ test('F5', 'the look, as numbers: the rim of the top takes the colour of the ste
   return { summary: `rim width ${[p1, p2, p3].map(p => p.rimW.toFixed(2)).join(' → ')} of the roti; edge luminance by step ${L.map(v => v.toFixed(0)).join(' → ')}, middle at «приготовленное» ${lum(p2.mid).toFixed(0)}; pale patches (${s.n} of ${s.all} faces) sd ${s.seen.toFixed(1)} vs ${s.own.toFixed(1)}, whole seen side ${s.seenAll.toFixed(1)} vs ${s.ownAll.toFixed(1)}; matte in ${matte.toFixed(1)} s (from ${s0.toFixed(2)})` };
 });
 
-test('F6', 'the refusal is not a dead end: a raw cut roti refused by Som is carried back to the middle of the tava and fries on (the cuts are undone, colour and crisp stay); dropped at the rim of the tava it stays on the table; fried through and flipped, she takes it', () => {
+// #119 (decision 01.12, «роти испортить нельзя»): Som no longer refuses a raw roti. F6 was «the refusal is not a dead end:
+// refused → carried back to the tava → fried → taken». The way back to the tava stays (it is how one fries a roti on to
+// the crunch she likes more), so it is kept, started now by the player instead of by her «no»; the refusal itself is
+// turned around: the same raw cut roti served to her is taken with a nod and bananas, without a line.
+test('F6', 'a raw roti: carried back to the middle of the tava it fries on (the cuts are undone, colour and crisp stay); dropped at the rim of the tava it stays on the table; fried through and flipped, she takes it with a crunch; served raw, she takes it too — a nod and bananas, no «сырое — верни на таву» (#119: no refusal)', () => {
   const out = [];
   for (const [w, hh] of [[390, 844], [375, 667]]) {
     const h = guest({ w, hh }); light(h); onPan(h); arrive(h); envelope(h);
@@ -519,8 +538,7 @@ test('F6', 'the refusal is not a dead end: a raw cut roti refused by Som is carr
     h.run('dishCrisp=1.5');
     toTable(h); cut(h);
     const before = h.eve().rotiDone;
-    serve(h, h.gs().som);
-    assert.equal(lastPan(h).outcome, 'serve-refused'); assert.equal(live(h), 'сырое — верни на таву'); assert.equal(h.run('dish.mode'), 'cut');
+    assert.equal(h.run('fryVerdict(meanCook(),dishSideMean("cook","topWeights"),dishCrisp)'), 'raw');
     // one hand (#116): above the grab point the roti in the hand runs ahead of the finger and the release is judged by
     // where the roti is (the aim), so the finger goes to the height that brings the ROTI to the rim / the middle
     const P = h.spots().pan, R = h.spots().panR, aim = p => ({ x: p.x, y: h.run(`serveFingerY(${p.y})`) });
@@ -537,9 +555,21 @@ test('F6', 'the refusal is not a dead end: a raw cut roti refused by Som is carr
     edgeStroke(h, { v: 700 }); h.frames(40); assert.equal(h.run('dish.flips'), 1);
     until(h, 'fryVerdict(meanCook(),dishSideMean("cook","topWeights"),0)==="crunch"');
     toTable(h); cut(h); serve(h, h.gs().som);
-    assert.equal(h.g().taken, 1, 'now she takes it'); assert.equal(h.g().answers.at(-1).answer, 'crunch'); assert.equal(h.eve().rotiDone, before + 1);
+    assert.equal(h.g().taken, 1, 'she takes it'); assert.equal(h.g().answers.at(-1).answer, 'crunch'); assert.equal(h.eve().rotiDone, before + 1);
     h.tick(3, 1 / 60, true); assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);
-    out.push(`${w}px: back on the tava, «приготовленное» +${side.toFixed(1)} s, then crunch`);
+    // the refusal turned around: a raw cut roti served to her straight away — taken, a nod and bananas, no line
+    const r = guest({ w, hh }); light(r); onPan(r); arrive(r); envelope(r);
+    cookAll(r, 0.05); r.run('dishCrisp=9');   // script: raw on both sides; a crisp does not make it a crunch
+    toTable(r); cut(r);
+    const r0 = r.eve().rotiDone;
+    serve(r, r.gs().som);
+    assert.notEqual(lastPan(r).outcome, 'serve-refused'); assert.equal(lastPan(r).outcome, 'serve-carry');
+    assert.equal(r.g().taken, 1, 'a raw roti is hers too'); assert.equal(r.g().answers[0].answer, 'nod'); assert.deepEqual(r.g().gifts, ['bananas']);
+    assert.equal(r.eve().rotiDone, r0 + 1, 'and the evening counts it');
+    assert.ok(!/сырое|верни/.test(r.run('document.getElementById("live").textContent')), 'no «сырое — верни на таву»');   // the dish is gone after serving: the line is read from #live
+    assert.ok(!r.grows().some(e => e.event === 'refuse' || e.event === 'no'), 'no «refuse», no «no» in her journal');
+    r.tick(3, 1 / 60, true); assert.equal(r.run('loopErrs'), 0); assert.deepEqual(r.errors, []);
+    out.push(`${w}px: back on the tava, «приготовленное» +${side.toFixed(1)} s, then crunch; raw served → nod/bananas`);
   }
   return { summary: out.join(' · ') };
 });
