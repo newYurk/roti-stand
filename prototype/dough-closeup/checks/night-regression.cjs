@@ -234,7 +234,7 @@ const endEvening = h => { const S = h.spots(); assert.equal(S.lidHome, true, 'th
 // ── checks ────────────────────────────────────────────────────────────────────────────────────
 test('D1', 'third ball: the dog sleeps, lifts its head once the roti in the hand is above the lower third and keeps it up; released over the dog the roti is its — serve to:"dog", a snapshot marked dog, nothing on the counter; it eats, then sleeps; the count survives a reload', () => {
   const h = night({ storage: saveAt(2) });
-  assert.equal(h.eve().ball, true); assert.equal(h.ns().pose, 0); assert.equal(h.ns().wants, true, 'third ball: the dog takes it');
+  assert.equal(h.eve().ball, true); assert.equal(h.ns().pose, 1, 'build 118: third ball — the dog is awake and waits, head up'); assert.equal(h.ns().waiting, true); assert.equal(h.ns().wants, true, 'third ball: the dog takes it');
   onPan(h); envelope(h); toTable(h);
   // an uncut roti cannot be given, and a stroke from its middle into the dog's corner is an ordinary cut stroke
   // (review of step 4: it was refused with "cut first"); the same stroke up to the counter is still refused
@@ -263,7 +263,7 @@ test('D1', 'third ball: the dog sleeps, lifts its head once the roti in the hand
   let p = grab(h);
   assert.ok(p.y > S.lookY, `the roti lies in the lower third (${p.y.toFixed(0)} > ${S.lookY.toFixed(0)})`);
   p = go(h, p, { x: p.x, y: S.lookY + 12 });
-  assert.equal(h.run('nightCarried()'), true, 'the roti is in the hand'); assert.equal(h.ns().pose, 0, 'below the line the dog sleeps');
+  assert.equal(h.run('nightCarried()'), true, 'the roti is in the hand'); assert.equal(h.ns().pose, 1, 'build 118: below the line the dog still waits (before: slept)');
   p = go(h, p, { x: p.x, y: S.lookY - 14 }); h.frames(2);
   assert.equal(h.ns().pose, 1, 'above the lower third the dog lifts its head');
   p = go(h, p, { x: p.x, y: S.lookY + 60 }); h.frames(2);
@@ -361,26 +361,27 @@ test('D3', 'a whole evening by touches — Som, Som, the dog; three soft roti an
   return { summary: `cards ${F.cards.map(c => c.to).join(', ')} · gifts ${F.gifts.join(', ')} · card ${F.cards[0].s.toFixed(0)} px` };
 });
 
-test('D4', 'the counter works as before on the third ball (card "counter", the roti lies on the counter); the dog can eat two roti of one evening', () => {
+test('D4', 'build 118 (fresh eyes 02.12: «the third roti lay on the counter all night»): on the third ball a roti released over the empty counter goes to the waiting dog (card "dog", nothing on the counter); Som gone early — the dog waits from the first ball and eats all three', () => {
   const h = night({ storage: saveAt(2) });
   onPan(h); finish(h); serve(h);
-  assert.deepEqual(h.serves(), ['counter']); assert.equal(h.NGT().dog, 0); assert.equal(h.onCounter(), 1);
-  assert.equal(h.ns().pose, 0, 'the dog was not fed');
+  assert.deepEqual(h.serves(), ['dog']); assert.equal(h.NGT().dog, 1); assert.equal(h.onCounter(), 0, 'nothing lies on the counter');
+  assert.equal(h.ns().pose, 2, 'the dog eats it'); assert.equal(h.J('nightEvents.at(-1).via'), 'counter');
   endEvening(h); h.frames(3);
-  assert.deepEqual(h.ns().cards.map(c => c.to), ['som', 'som', 'counter']);
-  // Som came and left without a roti (script: the save says she is gone) — the first two roti go to the dog, the third to the counter
+  assert.deepEqual(h.ns().cards.map(c => c.to), ['som', 'som', 'dog']);
+  // Som came and left without a roti (script: the save says she is gone) — the dog waits from the first ball
   const d = night({ storage: saveAt(0) });
   assert.equal(d.ns().wants, true);
-  onPan(d); sec(d, 10); assert.equal(d.g().here, false, 'gone means gone');
+  onPan(d); sec(d, 10); assert.equal(d.g().here, false, 'gone means gone'); assert.equal(d.ns().waiting, true);
   finish(d); serve(d, d.ns().dog); sec(d, 3);
   nextBall(d); onPan(d); finish(d); serve(d, d.ns().dog); sec(d, 3);
   nextBall(d); onPan(d); finish(d); serve(d);
-  assert.deepEqual(d.serves(), ['dog', 'dog', 'counter']); assert.equal(d.NGT().dog, 2); assert.equal(d.onCounter(), 1);
+  assert.deepEqual(d.serves(), ['dog', 'dog', 'dog']); assert.equal(d.NGT().dog, 3); assert.equal(d.onCounter(), 0);
   endEvening(d); d.frames(3);
   const F = d.ns();
-  assert.deepEqual(F.cards.map(c => c.to), ['dog', 'dog', 'counter']); assert.deepEqual(F.gifts, [], 'no gifts: the shelf is not drawn');
+  assert.deepEqual(F.cards.map(c => c.to), ['dog', 'dog', 'dog']); assert.deepEqual(F.gifts, [], 'no gifts: the shelf is not drawn');
+  assert.equal(F.waiting, false, 'the evening is over: the dog no longer waits');
   d.tick(3, 1 / 60, true); assert.equal(d.run('loopErrs'), 0); assert.deepEqual(d.errors, []); assert.deepEqual(h.errors, []);
-  return { summary: `counter night ${h.ns().cards.map(c => c.to).join(', ')} · dog night ${F.cards.map(c => c.to).join(', ')}` };
+  return { summary: `third on the counter → ${h.ns().cards.map(c => c.to).join(', ')} · Som gone → ${F.cards.map(c => c.to).join(', ')}` };
 });
 
 test('D5', '390×844 and 375×667: the dog lies in the bottom left corner clear of the bowl and of the roti on the table; the night cards stand in a row between the shelf and the lamp above the counter; every pose and the frame draw', () => {
@@ -395,7 +396,7 @@ test('D5', '390×844 and 375×667: the dog lies in the bottom left corner clear 
     assert.ok(D.x + D.w <= bowlLeft, `left of the bowl's touch zone (${(D.x + D.w).toFixed(0)} ≤ ${bowlLeft.toFixed(0)})`);
     assert.ok(S.zone.x1 < B.l.x || S.zone.y0 > B.b.y, 'the zone of the dog does not reach the roti on the table');
     assert.ok(S.zone.y0 > E.work.y && S.zone.y0 > S.lookY, 'the zone is below the middle of the table and inside the lower third');
-    for (const pose of [0, 1, 2]) { h.run(`nLook=${pose === 1};nEat=${pose === 2 ? 1 : 0}`); h.tick(1, 1 / 600, true); assert.equal(h.ns().pose, pose === 1 ? 0 : pose); }
+    for (const pose of [0, 1, 2]) { h.run(`nLook=${pose === 1};nEat=${pose === 2 ? 1 : 0}`); h.tick(1, 1 / 600, true); assert.equal(h.ns().pose, pose === 2 ? 2 : 1, 'build 118: on the third ball the dog waits head up unless it eats'); }
     // (pose 1 needs a roti in the hand: nightUpdate drops it — drawn by hand here)
     h.run('nLook=true;{const G=eveGeo();nightDogDraw(ctx,1,1,G);nightDrawOver(ctx,1,1,G);}nLook=false;nEat=0');
     serve(h, S.dog); endEvening(h); h.frames(3);
@@ -504,6 +505,9 @@ test('D8', 'the night frame of the second evening shows yesterday as a separate 
 
 test('D9', 'after the night the new evening starts with an empty counter, while the snapshot of a counter roti keeps its stand mark', () => {
   const h = night({ storage: saveAt(2) });           // third ball in work, two soft roti given to Som
+  // build 118: on the third ball the waiting dog takes a counter roti; a counter roti still happens when nobody waits
+  // (Som here, released beside her) — the dog is told not to wait here to keep the counter path itself under test
+  h.run('nightDogWaiting=function(){return false}');
   onPan(h); finish(h); serve(h);                      // the third roti goes to the counter
   assert.equal(h.onCounter(), 1, 'the third roti lies on the counter');
   endEvening(h); h.frames(3);
@@ -521,6 +525,34 @@ test('D9', 'after the night the new evening starts with an empty counter, while 
   assert.equal(h.eve().over, false); assert.equal(h.onCounter(), 0, 'the new evening starts with an empty counter');
   assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);
   return { summary: 'counter: 1 at night → 0 in the new evening; the stand mark stays on the snapshot' };
+});
+
+// ── build 118 (fresh eyes 02.12): night with clarity.js — the dog's cloud and the «when new dough» label ──
+const clarityScript = { file: path.join(path.dirname(H.sourcePath), 'clarity.js'), src: fs.readFileSync(path.join(path.dirname(H.sourcePath), 'clarity.js'), 'utf8') };
+test('D10', 'build 118: once Som has her two the dog waits for the third with the same crayon cloud (a roti) over its head, on screen and clear of the bowl; it eats — a heart; the closed cart answers a tap with «Тесто кончилось. Новое — …»', () => {
+  const out = [];
+  for (const [w, hh] of [[390, 844], [375, 667]]) {
+    const h = night({ w, hh, storage: saveAt(2) });
+    vm.runInContext(clarityScript.src, h.context, { filename: clarityScript.file, timeout: 10000 });
+    assert.equal(h.run('clarityDogWish()'), 'want', 'the dog waits: a roti in its cloud');
+    h.tick(2, 1 / 60, true); const D = h.J('claritySpots().dog'), S = h.ns();
+    assert.ok(D && D.x - D.rx >= 0 && D.x + D.rx <= w && D.y - D.ry > 0 && D.y + D.ry <= S.dogBox.y, `the cloud is on screen, above the dog (${JSON.stringify(D)})`);
+    const bowl = h.J('(()=>{const G=eveGeo(),r=cv.getBoundingClientRect(),k=r.width/cv.width;return {x:r.left+G.bowl.x*k,y:r.top+G.bowl.y*r.height/cv.height}})()');
+    assert.ok(Math.hypot(D.x - bowl.x, D.y - bowl.y) > D.rx, 'the cloud does not sit on the bowl');
+    onPan(h); finish(h); serve(h);
+    assert.equal(h.run('clarityDogWish()'), 'dog-eat', 'it eats: a heart'); h.tick(2, 1 / 60, true);
+    sec(h, 2.6); assert.equal(h.run('clarityDogWish()'), null, 'all three given: no cloud');
+    endEvening(h); h.frames(3);
+    assert.equal(h.run('clarityClosedOn()'), false);
+    h.run('clarityClosedTap()'); h.tick(2, 1 / 60, true);
+    assert.equal(h.run('clarityClosedOn()'), true); const L = h.J('claritySpots()');
+    assert.equal(L.closedLines[0], 'Тесто кончилось.'); assert.match(L.closedLines[1], /^Новое — /);
+    assert.ok(L.closedBox && L.closedBox.x >= 0 && L.closedBox.x + L.closedBox.w <= w, `the label is on screen (${JSON.stringify(L.closedBox)})`);
+    sec(h, 2.6); assert.equal(h.run('clarityClosedOn()'), false, 'gone after 2.5 s');
+    h.tick(3, 1 / 60, true); assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);
+    out.push(`${w}×${hh}: dog cloud ${Math.round(2 * D.rx)} px at ${Math.round(D.x)},${Math.round(D.y)}; label ${Math.round(L.closedBox.w)}×${Math.round(L.closedBox.h)}`);
+  }
+  return { summary: out.join(' · ') };
 });
 
 const passed = results.filter(r => r.status === 'PASS').length;

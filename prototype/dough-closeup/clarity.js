@@ -26,8 +26,9 @@ function clarityGoalOn(){
   if(EVE.over || EVE.ball || EVE.rotiDone > 0 || EVE.ballsLeft < EVE_BALLS) return false;
   return !(typeof GST !== "undefined" && GST.here);
 }
+// Сборка 118 (свежий глаз: «зачем 3 роти, если Сом берёт два, и кому третье?»): на вывеске — кому каждое.
 function clarityGoalLines(){
-  return [`Испеки ${typeof EVE_BALLS === "number" ? EVE_BALLS : 3} роти.`, "Тётя Сом любит румяное и хрустящее."];
+  return [`Испеки ${typeof EVE_BALLS === "number" ? EVE_BALLS : 3} роти:`, "два — тёте Сом, одно — псу.", "Сом любит румяное и хрустящее."];
 }
 // Что сейчас в облаке над Сом: "want" — хочет хрустящее; "more" — хочет ещё одно; "crunch"/"nod" — ответ; null — облака нет.
 function clarityWish(){
@@ -97,39 +98,112 @@ function clarityBlob(g, x, y, rx, ry, fill){
   if(typeof crayonBlob === "function" && typeof crayonOn !== "undefined" && crayonOn) crayonBlob(g, x, y, rx, ry, fill);
   else { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, Math.max(.5, rx), Math.max(.5, ry), 0, 0, Math.PI*2); g.fill(); }
 }
-function clarityBubble(g, sx, sy, G){
-  const wish = clarityWish(); if(!wish) return null;
-  const B = clarityBubbleAt(G), u = G.u, k = u*sx;
+// Облако (пиксели холста; B — где и куда хвостик, wish — что в нём). Общее у Сом и у пса (сборка 118).
+function clarityCloud(g, sx, sy, G, B, wish, flash){
+  const u = G.u, k = u*sx;
   const t = typeof performance !== "undefined" ? performance.now()/1000 : 0, bob = Math.sin(t*2.4)*1.5*u;
-  const X = B.x*sx, Y = (B.y + bob)*sy;
+  const pulse = flash > 0 ? 1 + 0.10*Math.abs(Math.sin(flash*Math.PI*3)) : 1;      // ненарезанный роти ей: облако вздрагивает
+  const X = B.x*sx, Y = (B.y + bob)*sy, RX = B.rx*sx*pulse, RY = B.ry*sy*pulse;
   g.save(); g.lineCap = "round"; g.lineJoin = "round";
   // хвостик-кружочки к голове
   for(const [f, r] of [[0.42, 5], [0.70, 3.2]]){
-    const px = B.x + (B.head.x - B.x)*f, py = B.y + B.ry*0.6 + (B.head.y - B.y - B.ry*0.6)*f;
+    const px = B.x + (B.head.x - B.x)*f, py = B.y + B.ry*0.6*Math.sign(B.head.y - B.y || 1) + (B.head.y - B.y - B.ry*0.6*Math.sign(B.head.y - B.y || 1))*f;
     clarityBlob(g, px*sx, py*sy, r*k, r*k, "#fbf4e2");
   }
-  g.globalAlpha = 0.25; clarityBlob(g, X + 1.5*k, Y + 2.5*k, B.rx*sx, B.ry*sy, "#3a2a24"); g.globalAlpha = 1;
-  clarityBlob(g, X, Y, B.rx*sx, B.ry*sy, "#fbf4e2");
+  g.globalAlpha = 0.25; clarityBlob(g, X + 1.5*k, Y + 2.5*k, RX, RY, "#3a2a24"); g.globalAlpha = 1;
+  clarityBlob(g, X, Y, RX, RY, "#fbf4e2");
   g.strokeStyle = "rgba(58,42,36,0.55)"; g.lineWidth = Math.max(1, 1.6*k);
-  g.beginPath(); g.ellipse(X, Y, B.rx*sx, B.ry*sy, 0, 0, Math.PI*2); g.stroke();
-  if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k : 0), Y, k*(wish === "more" ? 1.2 : 1.5), t);
+  g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, Math.PI*2); g.stroke();
+  const sc = B.rx/(46*u);                                   // облако пса меньше — рисунок в нём тоже (46 — rx облака Сом, CSS px)
+  if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k*sc : 0), Y, k*sc*(wish === "more" ? 1.2 : 1.5), t, flash);
   if(wish === "more"){
-    g.fillStyle = CLARITY_INK; g.font = `${(18*k).toFixed(1)}px ${CLARITY_FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText("+1", X + 29*k, Y + 1*k);
+    g.fillStyle = CLARITY_INK; g.font = `${(18*k*sc).toFixed(1)}px ${CLARITY_FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("+1", X + 29*k*sc, Y + 1*k);
   }
-  if(wish === "crunch"){ clarityHeart(g, X - 17*k, Y + 1*k, 13*k); clarityGiftMini(g, sx, sy, "jam", B.x + 18*u, B.y + 13*u, u); }
-  if(wish === "nod"){ claritySmile(g, X - 17*k, Y + 1*k, 13*k); clarityGiftMini(g, sx, sy, "bananas", B.x + 19*u, B.y + 14*u, u); }
+  // сборка 118 (свежий глаз: «жёлтая штука в облаке — банан, подарок или оценка?»): в облаке только её лицо;
+  // подарок не рисуется здесь, а летит от неё на полку (shelf.js, дугой). Хруст — широкая улыбка и сердце, кивок — улыбка.
+  if(wish === "crunch"){ claritySmile(g, X - 17*k*sc, Y + 1*k, 13*k*sc, true); clarityHeart(g, X + 19*k*sc, Y + 1*k, 13*k*sc); }
+  if(wish === "nod") claritySmile(g, X, Y + 1*k, 14*k*sc, false);
   g.restore();
   return { ...B, wish };
 }
+function clarityBubble(g, sx, sy, G){
+  const wish = clarityWish(); if(!wish) return null;
+  return clarityCloud(g, sx, sy, G, clarityBubbleAt(G), wish, wish === "want" || wish === "more" ? clarityFlashK() : 0);
+}
+// ─────────────────────────── облако над псом (сборка 118): третье роти — его
+// Над его головой, правее, меньше облака Сом. Пока ест — сердце.
+function clarityDogWish(){
+  if(clarityQuiet() || typeof nightDogBox !== "function" || typeof nightDogPose !== "function") return null;
+  if(nightDogPose() === 2) return "dog-eat";
+  return typeof nightDogWaiting === "function" && nightDogWaiting() ? "want" : null;
+}
+function clarityDogAt(G){
+  const D = nightDogBox(G), u = G.u, rx = 34*u, ry = 25*u;
+  const head = { x:D.x0 + D.w*0.84, y:D.y0 + D.h*0.22 };
+  const x = Math.max(rx + 4*u, Math.min(G.W - rx - 4*u, D.x0 + D.w*0.70)), y = D.y0 - ry - 10*u;
+  return { x, y, rx, ry, head };
+}
+function clarityDogCloud(g, sx, sy, G){
+  const wish = clarityDogWish(); if(!wish) return null;
+  const B = clarityDogAt(G);
+  if(wish === "dog-eat"){
+    const C = clarityCloud(g, sx, sy, G, B, "none", 0), k = G.u*sx;
+    clarityHeart(g, B.x*sx, B.y*sy, 13*k);
+    return { ...C, wish };
+  }
+  return clarityCloud(g, sx, sy, G, B, wish, 0);
+}
+
+// ─────────────────────────── ненарезанный роти — к ней (сборка 118)
+// Свежий глаз: «понесла целую роти к Сом — ничего не произошло». stand.js зовёт это, когда штрих по ненарезанному роти
+// на доске закончился выше нижнего края стойки (пыталась отнести): крест в её облаке мигает — сначала резать.
+const CLARITY_FLASH_S = 1.2;
+let clarityFlashAt = -1e9;
+function clarityUncutTry(client){
+  if(typeof GST === "undefined" || !GST.here || typeof eveGeo !== "function" || !client) return false;
+  if(evePt(client.x, client.y).y > eveGeo().counter.y1) return false;
+  clarityFlashAt = typeof performance !== "undefined" ? performance.now() : 0;
+  if(typeof guestLog === "function") guestLog("uncut-try");
+  return true;
+}
+function clarityFlashK(){
+  const t = (typeof performance !== "undefined" ? performance.now() : 0) - clarityFlashAt;
+  return t >= 0 && t < CLARITY_FLASH_S*1000 ? 1 - t/1000/CLARITY_FLASH_S : 0;
+}
+
+// ─────────────────────────── тележка закрыта: когда новое тесто (сборка 118)
+// Свежий глаз: «после ночи тупик — ничего не нажимается, закончилась ли игра?». Касание миски, знака часа или пустого
+// места ночного кадра (evening.js: eveningDown) — на CLARITY_CLOSED_S бумажный ярлык у миски: когда тесто вернётся.
+const CLARITY_CLOSED_S = 2.5;
+const CLARITY_WHEN = { deep:"после полуночи", morning:"утром", day:"днём", evening:"вечером", night:"ночью" };
+let clarityClosedAt = -1e9;
+function clarityClosedTap(){ clarityClosedAt = typeof performance !== "undefined" ? performance.now() : 0; }
+function clarityClosedOn(){
+  if(clarityQuiet() || typeof EVE === "undefined" || !EVE.over) return false;
+  const t = (typeof performance !== "undefined" ? performance.now() : 0) - clarityClosedAt;
+  return t >= 0 && t < CLARITY_CLOSED_S*1000;
+}
+function clarityClosedLines(){
+  const ph = typeof eveDayNextPhase === "function" ? eveDayNextPhase() : null;
+  const at = ph && typeof CRAYON_START !== "undefined" && CRAYON_START[ph] != null ? CRAYON_START[ph] : null;
+  const hh = at == null ? "" : `, с ${Math.floor(at)}:${String(Math.round((at % 1)*60)).padStart(2, "0")}`;
+  return ["Тесто кончилось.", ph ? `Новое — ${CLARITY_WHEN[ph] || "потом"}${hh}.` : "Новое — в следующий раз."];
+}
+
 // Румяное хрустящее роти: золотой конверт с корочкой и лучиками хруста по бокам.
-function clarityRoti(g, x, y, k, t){
+function clarityRoti(g, x, y, k, t, flash){
   const h = 10*k, gold = typeof crayonCol === "function" ? crayonCol("roti", "#d9a441") : "#d9a441";
   g.save(); g.translate(x, y); g.rotate(-0.12);
   if(typeof crayonRect === "function" && typeof crayonOn !== "undefined" && crayonOn) crayonRect(g, -h, -h*0.8, 2*h, 1.6*h, "#d6a04a");
   else { g.fillStyle = "#d6a04a"; g.fillRect(-h, -h*0.8, 2*h, 1.6*h); }
   g.strokeStyle = "#8a4a1c"; g.lineWidth = Math.max(1, 1.8*k); g.strokeRect(-h, -h*0.8, 2*h, 1.6*h);
-  g.globalAlpha = 0.7; g.beginPath(); g.moveTo(0, -h*0.8); g.lineTo(0, h*0.8); g.moveTo(-h, 0); g.lineTo(h, 0); g.stroke();   // резы крестом, как роти в тетради (сгиб «V» читался как письмо-конверт)
+  g.globalAlpha = 0.7; g.beginPath(); g.moveTo(0, -h*0.8); g.lineTo(0, h*0.8); g.moveTo(-h, 0); g.lineTo(h, 0); g.stroke();
+  if(flash > 0 && Math.sin(flash*Math.PI*6) > 0){                         // сборка 118: «сначала нарежь» — крест вспыхивает
+    g.globalAlpha = 1; g.strokeStyle = "#c8432f"; g.lineWidth = Math.max(1.5, 3*k);
+    g.beginPath(); g.moveTo(0, -h*0.95); g.lineTo(0, h*0.95); g.moveTo(-h*1.1, 0); g.lineTo(h*1.1, 0); g.stroke();
+    g.strokeStyle = "#8a4a1c"; g.lineWidth = Math.max(1, 1.8*k);
+  }   // резы крестом, как роти в тетради (сгиб «V» читался как письмо-конверт)
   g.fillStyle = "#a8582a"; for(const [a, b] of [[-0.45, 0.35], [0.3, 0.45], [0.55, -0.1]]){ g.beginPath(); g.ellipse(a*h, b*h, 1.6*k, 1.2*k, 0, 0, Math.PI*2); g.fill(); }   // румяные пятна
   g.globalAlpha = 0.6 + 0.4*Math.abs(Math.sin(t*3));                        // хруст: лучики мигают
   g.strokeStyle = "#7e3c10"; g.lineWidth = Math.max(1, 2*k);
@@ -148,34 +222,42 @@ function clarityHeart(g, x, y, r){
   else { g.fillStyle = "#c8432f"; p ? g.fill(p) : g.fill(); }
   g.restore();
 }
-function claritySmile(g, x, y, r){
-  g.save(); g.strokeStyle = CLARITY_INK; g.lineWidth = Math.max(1, r*0.22); g.lineCap = "round";
+function claritySmile(g, x, y, r, big){
+  g.save(); g.strokeStyle = CLARITY_INK; g.lineWidth = Math.max(1, r*0.22); g.lineCap = "round"; g.fillStyle = CLARITY_INK;
+  if(big){                                                  // хруст: рот открыт в улыбке, глаза зажмурены дугами
+    g.beginPath(); g.moveTo(x - r*0.72, y); g.arc(x, y, r*0.72, 0, Math.PI); g.closePath(); g.fill();
+    g.fillStyle = "#c8432f"; g.beginPath(); g.ellipse(x, y + r*0.45, r*0.32, r*0.18, 0, 0, Math.PI*2); g.fill();   // язык
+    for(const s of [-1, 1]){ g.beginPath(); g.arc(x + s*r*0.40, y - r*0.42, r*0.20, Math.PI*1.1, Math.PI*1.9); g.stroke(); }
+    g.restore(); return;
+  }
   g.beginPath(); g.arc(x, y - r*0.2, r*0.75, Math.PI*0.15, Math.PI*0.85); g.stroke();
-  g.fillStyle = CLARITY_INK;
   for(const s of [-1, 1]){ g.beginPath(); g.ellipse(x + s*r*0.38, y - r*0.55, r*0.12, r*0.16, 0, 0, Math.PI*2); g.fill(); }
   g.restore();
 }
-// Подарок в облаке — тот же рисунок, что на полке (guestGift), только мельче.
-function clarityGiftMini(g, sx, sy, gift, x, y, u){
-  if(typeof guestGift === "function") guestGift(g, sx, sy, gift, x, y, u);
-}
 
 // ─────────────────────────── кадр (evening.js зовёт после подсказок cues.js, до ночи и тетради)
-let clarityLast = { goal:null, bubble:null };
+let clarityLast = { goal:null, bubble:null, dog:null, closed:null };
 function clarityDraw(g, sx, sy, G){
-  clarityLast = { goal:null, bubble:null };
+  clarityLast = { goal:null, bubble:null, dog:null, closed:null };
   if(clarityGoalOn()){
     const S = guestSlot(G);
     clarityLast.goal = clarityLabel(g, sx, sy, G, clarityGoalLines(), G.W/2, S.y0 + S.h*0.5, { size:15, big:21, max:Math.min(G.W - 28*G.u, 330*G.u) });
   }
   if(typeof GST !== "undefined" && GST.here) clarityLast.bubble = clarityBubble(g, sx, sy, G);
+  clarityLast.dog = clarityDogCloud(g, sx, sy, G);
+  if(clarityClosedOn()){
+    const S = typeof eveDaySign === "function" ? eveDaySign(G) : { x:G.bowl.x, y:G.bowl.y - G.bowl.ry, r:0 }, u = G.u;
+    clarityLast.closed = clarityLabel(g, sx, sy, G, clarityClosedLines(), Math.max(110*u, Math.min(G.W - 110*u, S.x)), S.y - S.r - 30*u,
+      { size:14, big:17, max:Math.min(G.W - 28*u, 300*u) });
+  }
 }
 // Для проверок: что видно сейчас, в CSS px окна.
 function claritySpots(){
   const r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
   const box = b => b ? { x:r.left + b.x0*k, y:r.top + b.y0*ky, w:b.w*k, h:b.h*ky, rows:b.rows } : null;
-  const B = clarityLast.bubble;
-  return { goal:clarityGoalOn(), goalLines:clarityGoalLines(), goalBox:box(clarityLast.goal), wish:clarityWish(),
+  const B = clarityLast.bubble, D = clarityLast.dog;
+  return { dog:D ? { x:r.left + D.x*k, y:r.top + D.y*ky, rx:D.rx*k, ry:D.ry*ky, wish:D.wish } : null, dogWish:clarityDogWish(),
+    closed:clarityClosedOn(), closedLines:clarityClosedLines(), closedBox:box(clarityLast.closed), flash:+clarityFlashK().toFixed(2), goal:clarityGoalOn(), goalLines:clarityGoalLines(), goalBox:box(clarityLast.goal), wish:clarityWish(),
     bubble:B ? { x:r.left + B.x*k, y:r.top + B.y*ky, rx:B.rx*k, ry:B.ry*ky, wish:B.wish } : null,
     memo:typeof NB !== "undefined" ? !NB.memo : null, leaving:typeof gGone !== "undefined" ? +gGone.toFixed(2) : 0 };
 }

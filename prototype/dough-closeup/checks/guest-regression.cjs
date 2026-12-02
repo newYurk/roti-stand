@@ -717,12 +717,12 @@ test('G11', 'build 91 — no «поджарилось — неси на стол
   return { summary: `crunchy: «${before}» → knock ${n} frames: ${[...new Set(during.map(x => x.split('|')[0] || '—'))].join('/')} → «${after}»; raw on the table: ${[...new Set(raw.map(x => x || '—'))].join('/')}; cooked: «${c.run('dishLine()')}»` };
 });
 
-test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until the first ball; over her a cloud: a crisp roti while she waits, her answer (smile and bananas / heart and jam), «+1» while she waits for the second; after the second answer she waves and leaves over 1.6 s (was: gone in one frame); everything draws at 390×844 and 375×667', () => {
+test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until the first ball (118: it says whose each roti is); an uncut roti led to her flashes the cross in her cloud (118); over her a cloud: a crisp roti while she waits, her answer (smile and bananas / heart and jam), «+1» while she waits for the second; after the second answer she waves and leaves over 1.6 s (was: gone in one frame); everything draws at 390×844 and 375×667', () => {
   const out = [];
   for (const [w, hh] of [[390, 844], [375, 667]]) {
     const h = guest({ w, hh });
     assert.equal(h.run('clarityGoalOn()'), true, 'a fresh evening: the goal sign is up');
-    assert.deepEqual(h.J('clarityGoalLines()'), ['Испеки 3 роти.', 'Тётя Сом любит румяное и хрустящее.']);
+    assert.deepEqual(h.J('clarityGoalLines()'), ['Испеки 3 роти:', 'два — тёте Сом, одно — псу.', 'Сом любит румяное и хрустящее.'], 'build 118: the sign says whose each roti is');
     h.tick(2, 1 / 60, true); const box = h.J('claritySpots().goalBox');
     assert.ok(box && box.x >= 0 && box.x + box.w <= w && box.y > 0, `the sign is inside the screen (${JSON.stringify(box)})`);
     light(h); onPan(h);
@@ -732,12 +732,21 @@ test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until t
     h.tick(2, 1 / 60, true); const B = h.J('claritySpots().bubble');
     const G = h.gs();
     assert.ok(B && B.x - B.rx > 0 && B.x + B.rx < w && B.y - B.ry > 0 && B.y + B.ry < G.counterTop, `the cloud is on screen, above the counter (${JSON.stringify(B)})`);
-    finish(h, 0); serve(h, h.gs().som);
-    assert.equal(h.run('clarityWish()'), 'nod', 'her answer: a smile and bananas'); h.tick(2, 1 / 60, true);
+    // build 118 (fresh eyes: «carried a whole roti to Som — nothing happened»): an uncut roti led up to her is a failed
+    // knife stroke as before, but the cross in her cloud flashes and the journal says so
+    if (!h.run('envelopeDone()')) envelope(h); if (!h.run(PALE)) until(h, PALE); toTable(h);
+    assert.equal(h.J('claritySpots().flash'), 0);
+    drive(h, line(rotiBox(h).c, h.gs().som, { v: 420, hold: 80 }), { settle: 4 });
+    assert.equal(h.run('dish.cuts.length'), 0, 'still uncut'); assert.equal(h.eve().rotiDone, 0, 'not served');
+    assert.ok(h.J('claritySpots().flash') > 0, 'the cross in her cloud flashes'); assert.equal(h.J('guestEvents.at(-1).event'), 'uncut-try');
+    h.tick(2, 1 / 60, true); sec(h, 1.3); assert.equal(h.J('claritySpots().flash'), 0, 'and stops after 1.2 s');
+    cut(h); h.run('dishCrisp=0'); serve(h, h.gs().som);
+    assert.equal(h.run('clarityWish()'), 'nod', 'her answer: a smile (build 118: the bananas fly to the shelf, not drawn in the cloud)'); h.tick(2, 1 / 60, true);
     sec(h, 2.6); assert.equal(h.run('clarityWish()'), 'more', 'she stays for one more: «+1»'); h.tick(2, 1 / 60, true);
     nextBall(h); onPan(h); cookAll(h, 0.3); finish(h, 8); serve(h, h.gs().som);
-    assert.equal(h.run('clarityWish()'), 'crunch', 'a crunch: a heart and jam'); h.tick(2, 1 / 60, true);
-    until(h, '!GST.here'); const L = h.gs().leaving;
+    assert.equal(h.run('clarityWish()'), 'crunch', 'a crunch: a big smile and a heart'); h.tick(2, 1 / 60, true);
+    until(h, '!GST.here');   // (the dog's cloud after she leaves — night D10: the dog lives in night.js)
+    const L = h.gs().leaving;
     assert.ok(L > 1.4, `she leaves visibly (${L} s left)`); assert.equal(h.run('clarityWish()'), null, 'no cloud while she leaves');
     h.tick(20, 1 / 60, true); sec(h, 1.7); assert.equal(h.gs().leaving, 0, 'gone after 1.6 s');
     assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);

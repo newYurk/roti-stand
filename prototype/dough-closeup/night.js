@@ -61,8 +61,16 @@ function nightDogWants(){
   if(EVE_BALLS - EVE.ballsLeft >= 3) return true;
   return !(typeof GST !== "undefined" && GST.here && GST.answers.length < 2);
 }
+// Сборка 118 (свежий глаз 02.12: «третья роти ничья — легла на стойку и пролежала всю ночь»): у третьего роти есть
+// хозяин. Как только Сом ушла (или взят третий шарик), пёс просыпается, поднимает голову и ждёт — над ним то же
+// облако с роти, что у Сом (clarity.js). Пока он ждёт, роти, отпущенный над пустой стойкой, тоже достаётся ему.
+function nightDogWaiting(){
+  if(eveDev || !EVE.lamp || EVE.over || EVE.lid || EVE.rotiDone >= EVE_BALLS) return false;
+  if(EVE_BALLS - EVE.ballsLeft >= 3) return true;
+  return typeof GST !== "undefined" && !GST.here && (GST.gone || GST.answers.length >= 2);
+}
 function nightCarried(){ return !!dish && dish.mode === "cut" && !!dishGesture && dishGesture.zone === "serve" && !!dishGesture.carry; }
-function nightDogPose(){ return nEat > 0 ? 2 : nLook ? 1 : 0; }   // 0 спит, 1 поднял голову, 2 ест
+function nightDogPose(){ return nEat > 0 ? 2 : nLook || nightDogWaiting() ? 1 : 0; }   // 0 спит, 1 поднял голову (ждёт или смотрит на роти в руке), 2 ест
 // Рамка пса (пиксели холста): левый нижний угол, не шире места слева от миски.
 function nightDogBox(G){
   const u = G.u, D = NIGHT_DOG;
@@ -85,6 +93,13 @@ function nightServe(client){
   if(!nightDogHit(client)) return null;
   NGT.dog++; nEat = NIGHT_EAT_S; nLook = false;
   nightLog("eat", { dog:NGT.dog });
+  return "dog";
+}
+// Сборка 118: пёс ждёт, а роти отпустили над стойкой (Сом уже нет) — он его и съедает: роти не лежит ничьим всю ночь.
+function nightServeCounter(){
+  if(!nightDogWaiting() || !nightDogWants() || !dish || !dish.cuts.length) return null;
+  NGT.dog++; nEat = NIGHT_EAT_S; nLook = false;
+  nightLog("eat", { dog:NGT.dog, via:"counter" });
   return "dog";
 }
 function nightUpdate(dt){
@@ -135,7 +150,7 @@ function nightCardBox(R, i, past){
 function nightSpots(){
   const G = eveGeo(), D = nightDogBox(G), R = nightRow(G), r = cv.getBoundingClientRect(), k = r.width/cv.width, ky = r.height/cv.height;
   const c = (x, y) => ({ x:r.left + x*k, y:r.top + y*ky }), bx = B => B && { ...c(B.x, B.y), w:B.w*k, h:B.h*ky };
-  return { pose:nightDogPose(), wants:nightDogWants(), eaten:NGT.dog, lookY:r.top + r.height*NIGHT_LOOK_Y,
+  return { pose:nightDogPose(), wants:nightDogWants(), waiting:nightDogWaiting(), eaten:NGT.dog, lookY:r.top + r.height*NIGHT_LOOK_Y,
     dog:c((D.x0 + D.x1)/2, (D.y0 + D.y1)/2), dogBox:{ ...c(D.x0, D.y0), w:D.w*k, h:D.h*ky },
     zone:{ x1:r.left + D.zone.x1*k, y0:r.top + D.zone.y0*ky },
     frame:nightFrameOn(), gifts:typeof GST !== "undefined" ? GST.gifts.slice() : [],

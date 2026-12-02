@@ -150,7 +150,8 @@ function eveTakeBall(){
 function eveningServed(){
   // Гость смотрит первым, до сброса стенда: ему нужен хруст поданного роти и место, где его отпустили.
   // Не ей — может быть, псу (night.js): роти отпущен над ним, внизу экрана.
-  const to = (typeof guestServe === "function" ? guestServe(eveServePt) : null) || (typeof nightServe === "function" ? nightServe(eveServePt) : null);
+  const to = (typeof guestServe === "function" ? guestServe(eveServePt) : null) || (typeof nightServe === "function" ? nightServe(eveServePt) : null)
+    || (typeof nightServeCounter === "function" ? nightServeCounter() : null);   // сборка 118: пёс ждёт — роти над пустой стойкой его
   if(typeof notebookSnap === "function") notebookSnap(to || "counter");   // снимок в тетрадь — тоже до сброса: роти ещё цел
   EVE.rotiDone = Math.min(EVE_BALLS, EVE.rotiDone + 1); EVE.ball = false;
   eveFreshLump(); sheetHidden = true;
@@ -322,6 +323,7 @@ function eveningDown(id, cx, cy, t){
     if(eveDayOn()){                                        // тележка закрыта до следующей части дня: миска и знак только кивают
       const S = eveDaySign(G);
       if(eveInEllipse(p, G.bowl, G.bowl.rx*1.15, G.bowl.ry*1.6) || Math.hypot(p.x - S.x, p.y - S.y) <= S.r*1.8){ eveNod = EVE_NOD_S; eveLog("closed-tap", { day:eveDay }); }
+      if(typeof clarityClosedTap === "function") clarityClosedTap();   // сборка 118: любое касание закрытой тележки — ярлык «когда новое тесто»
       return true;
     }
     if(eveInEllipse(p, G.lump, G.lump.r*1.5, G.lump.r*1.5)) eveNewEvening("lump");

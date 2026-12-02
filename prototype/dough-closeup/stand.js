@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-02 · понятно, что делать: вывеска, желание Сом, она уходит · 117";
+const BUILD = "2026-12-02 · кому третье роти, когда готово, что дальше · 118";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -2686,7 +2686,11 @@ function endDishGesture(time){
       if(l>1e-6) end={x:end.x+dx/l*PIECE_SPREAD*2.5,y:end.y+dy/l*PIECE_SPREAD*2.5};
     }
     // Сборка 88: не засчитанный штрих не пишет строку — его линия гаснет за CUT_FADE_S (тесто не разошлось).
-    if(!cutDish(g.start,end) && g.moved) cutFade={a:g.start,b:end,o:g.cutShift||{x:0,y:0},t0:performance.now()};
+    if(!cutDish(g.start,end) && g.moved){
+      cutFade={a:g.start,b:end,o:g.cutShift||{x:0,y:0},t0:performance.now()};
+      // сборка 118: ненарезанный роти тянули наверх, к Сом, — крест в её облаке мигает (clarity.js), а не тишина
+      if(eveningOn() && !cutEnough() && typeof clarityUncutTry==="function") clarityUncutTry(serveAim(g,g.samples[g.samples.length-1]));   // прицел, как у переноса: палец ниже роти
+    }
     return;
   }
   const last=g.samples[g.samples.length-1], f=flickOf(g,tUp), extra=pressExtra(g,tUp);
