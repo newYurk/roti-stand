@@ -372,7 +372,7 @@ function eveRadio(open){
   const sheet = eveEl("radioSheet"); if(!sheet) return;
   sheet.hidden = !open;
   eveRestartArmed = 0;
-  const rb = eveEl("evRestart"); if(rb) rb.textContent = "начать вечер заново";
+  const rb = eveEl("evRestart"); if(rb) rb.textContent = "начать заново";
   const bd = eveEl("evBuild"); if(bd) bd.textContent = "сборка " + BUILD.split("·").pop().trim() + " · " + BUILD.split("·")[0].trim();
   if(open) eveLog("radio");
 }
@@ -465,7 +465,7 @@ function eveRingDraw(g, sx, sy, R, u){
 // Над миской под крышкой — рисунок той части дня, что принесёт тесто: восход (утро), солнце с лучами (день),
 // закат в воду (вечер), месяц (ночь), месяц со звёздами (глубокая ночь). Без цифр и слов (решение 19.09).
 // От крышки миски к знаку — пунктир мелком, как стрелка кольца «тронь здесь»: «миска откроется тогда».
-function eveDaySign(G){ const r = G.lump.r*0.78; return { x:G.bowl.x, y:G.bowl.y - G.bowl.ry - r*2.1, r }; }
+function eveDaySign(G){ const r = G.lump.r*0.9; return { x:G.bowl.x, y:G.bowl.y - G.bowl.ry - r*2.1, r }; }
 function eveDaySignDraw(g, sx, sy, G, CR){
   const ph = eveDayNextPhase(); if(!ph) return;
   const S = eveDaySign(G), u = G.u, r = S.r;

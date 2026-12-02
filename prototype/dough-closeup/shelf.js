@@ -348,7 +348,7 @@ shelfLoad();
   let armed = 0;
   if(b) b.addEventListener("click", () => {
     if(!armed){ armed = 1; b.textContent = "точно стереть? нажми ещё раз"; return; }
-    armed = 0; b.textContent = "стереть всё: вечера, полку, тетрадь";
+    armed = 0; b.textContent = "стереть всё: дни, полку, тетрадь";
     if(typeof eveRadio === "function") eveRadio(false);
     shelfWipe();
   });
