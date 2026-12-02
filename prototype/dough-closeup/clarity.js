@@ -23,8 +23,32 @@ function clarityQuiet(){
 // Вывеска цели видна: вечер идёт или ждёт лампы, из миски ещё ничего не взято, Сом нет.
 function clarityGoalOn(){
   if(clarityQuiet() || typeof EVE === "undefined") return false;
+  if(!EVE.over && clarityGoalAgain()) return true;                 // сборка 121: вернули касанием облака Сом или лампы
   if(EVE.over || EVE.ball || EVE.rotiDone > 0 || EVE.ballsLeft < EVE_BALLS) return false;
   return !(typeof GST !== "undefined" && GST.here);
+}
+// Сборка 121 (свежий глаз 02.12: «табличка цели исчезает от первого касания, и вернуть её нельзя»): касание облака
+// над Сом (или над псом) или лампы возвращает вывеску на CLARITY_GOAL_AGAIN_S. evening.js зовёт clarityGoalTap до крышки.
+const CLARITY_GOAL_AGAIN_S = 3;
+let clarityGoalAt = -1e9;
+function clarityGoalAgain(){
+  const t = (typeof performance !== "undefined" ? performance.now() : 0) - clarityGoalAt;
+  return t >= 0 && t < CLARITY_GOAL_AGAIN_S*1000;
+}
+function clarityGoalTap(G, p){
+  if(clarityQuiet() || typeof EVE === "undefined" || EVE.over || !EVE.lamp) return false;
+  const inE = (B, k) => B && ((p.x - B.x)/(B.rx*k))**2 + ((p.y - B.y)/(B.ry*k))**2 <= 1;
+  const hit = inE(clarityLast.bubble, 1.15) || inE(clarityLast.dog, 1.15) || Math.hypot(p.x - G.lamp.x, p.y - G.lamp.y) <= G.lamp.hit;
+  if(!hit) return false;
+  clarityGoalAt = typeof performance !== "undefined" ? performance.now() : 0;
+  if(typeof eveLog === "function") eveLog("goal-again", {});
+  return true;
+}
+// Сборка 121 (свежий глаз 02.12, п. 5: «крышка — зачем, слов «закрываем лавку» нет»): шарики кончились — на крышке
+// бумажная табличка «Закрыто», пока её несут и пока она лежит на таве до ночи.
+function clarityLidOn(){
+  if(clarityQuiet() || typeof EVE === "undefined" || !EVE.lamp || EVE.over || EVE.ball || EVE.ballsLeft > 0) return false;
+  return typeof eveLidAt === "function" && !!eveLidAt(eveGeo());
 }
 // Сборка 118 (свежий глаз: «зачем 3 роти, если Сом берёт два, и кому третье?»): на вывеске — кому каждое.
 function clarityGoalLines(){
@@ -244,9 +268,13 @@ function claritySmile(g, x, y, r, big){
 }
 
 // ─────────────────────────── кадр (evening.js зовёт после подсказок cues.js, до ночи и тетради)
-let clarityLast = { goal:null, bubble:null, dog:null, closed:null };
+let clarityLast = { goal:null, bubble:null, dog:null, closed:null, lid:null };
 function clarityDraw(g, sx, sy, G){
-  clarityLast = { goal:null, bubble:null, dog:null, closed:null };
+  clarityLast = { goal:null, bubble:null, dog:null, closed:null, lid:null };
+  if(clarityLidOn()){
+    const L = eveLidAt(G);
+    clarityLast.lid = clarityLabel(g, sx, sy, G, ["Закрыто"], L.x, L.y - G.lidR*TILT*0.12, { size:15, big:17, rot:-0.06 });
+  }
   if(clarityGoalOn()){
     const S = guestSlot(G);
     clarityLast.goal = clarityLabel(g, sx, sy, G, clarityGoalLines(), G.W/2, S.y0 + S.h*0.5, { size:15, big:21, max:Math.min(G.W - 28*G.u, 330*G.u) });
@@ -265,7 +293,7 @@ function claritySpots(){
   const box = b => b ? { x:r.left + b.x0*k, y:r.top + b.y0*ky, w:b.w*k, h:b.h*ky, rows:b.rows } : null;
   const B = clarityLast.bubble, D = clarityLast.dog;
   return { dog:D ? { x:r.left + D.x*k, y:r.top + D.y*ky, rx:D.rx*k, ry:D.ry*ky, wish:D.wish } : null, dogWish:clarityDogWish(),
-    closed:clarityClosedOn(), closedLines:clarityClosedLines(), closedBox:box(clarityLast.closed), flash:+clarityFlashK().toFixed(2), goal:clarityGoalOn(), goalLines:clarityGoalLines(), goalBox:box(clarityLast.goal), wish:clarityWish(),
+    closed:clarityClosedOn(), closedLines:clarityClosedLines(), closedBox:box(clarityLast.closed), lid:clarityLidOn(), lidBox:box(clarityLast.lid), goalAgain:clarityGoalAgain(), flash:+clarityFlashK().toFixed(2), goal:clarityGoalOn(), goalLines:clarityGoalLines(), goalBox:box(clarityLast.goal), wish:clarityWish(),
     bubble:B ? { x:r.left + B.x*k, y:r.top + B.y*ky, rx:B.rx*k, ry:B.ry*ky, wish:B.wish } : null,
     memo:typeof NB !== "undefined" ? !NB.memo : null, leaving:typeof gGone !== "undefined" ? +gGone.toFixed(2) : 0 };
 }

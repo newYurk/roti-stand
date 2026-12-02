@@ -85,17 +85,50 @@ function _log(event, extra) {
   gestures.push({ kind: "milk", event, ...(extra || {}), strokes: window.drizzleStrokes || 0, ts: new Date().toISOString() });
   if (gestures.length > 200) gestures.shift();
 }
+// Сборка 121 (свежий глаз 02.12, п. 4: «банка появилась без подсказки, зачем — непонятно»): пока в этот вечер
+// (часть дня, eveDay) сгущёнку ни разу не лили, от банки к роти идёт пунктир мелом и зигзаг по роти — «полей».
+let _pouredFor = null;
+function _dayKey() { return typeof eveDay !== "undefined" && eveDay ? String(eveDay) : "page"; }
+function milkHintOn() {
+  if (_armed || _pouredFor === _dayKey() || !_crayon() || typeof cueArrow !== "function") return false;
+  if (typeof eveningOn === "function" && !eveningOn()) return false;
+  return _onTray() && !!dish.cutCenter && !(typeof dishGesture !== "undefined" && dishGesture);
+}
+window.milkHintOn = milkHintOn;
+function _hintDraw(g, s, bh, u) {
+  const pose = dishPose(), c = dish.cutCenter, up = typeof tableLiftCanvas === "function" ? tableLiftCanvas() : 0;
+  const B = typeof dishBounds === "function" ? dishBounds() : null;
+  const at = (x, y) => { const X = pose.x + x * pose.scale, Y = pose.y + y * pose.scale; return { x: prX(X, Y), y: prY(X, Y) - up }; };
+  const mid = at(c.x, c.y), top = { x: s.x, y: s.y - bh * 1.3 };
+  const ctl = { x: (top.x + mid.x) / 2, y: Math.min(top.y, mid.y) - 28 * u };
+  const arc = [];
+  for (let i = 0; i <= 10; i++) { const f = i / 10, a = (1 - f) * (1 - f), b = 2 * f * (1 - f), d = f * f;
+    arc.push({ x: a * top.x + b * ctl.x + d * mid.x, y: a * top.y + b * ctl.y + d * mid.y }); }
+  const k = 0.82 + 0.1 * Math.sin(performance.now() / 1000 * 2.2);
+  g.save(); g.lineCap = "round"; g.lineJoin = "round";
+  cueArrow(g, 1, 1, arc, u, 0.85 * k);
+  if (B && typeof cueStroke === "function") {                         // зигзаг по роти: так ложится нить
+    const w = (B.right - B.left) * 0.32, h = (B.bottom - B.top) * 0.18, z = [];
+    for (let i = 0; i <= 6; i++) z.push(at(c.x - w + (2 * w) * i / 6, c.y + (i % 2 ? h : -h)));
+    cueStroke(g, () => { z.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); }, Math.max(1.5, 2.2 * u), 0.8 * k, [5 * u, 6 * u]);
+  }
+  g.restore();
+  _hintShown = { from: top, to: mid };
+}
+let _hintShown = null;
 function milkUpdate() {
   if (!_armed) return;
   if (window.drizzleActive) { _seen = true; return; }
-  if (_seen) { milkDisarm("poured"); return; }                       // одна нить — банка на место
+  if (_seen) { _pouredFor = _dayKey(); milkDisarm("poured"); return; }                       // одна нить — банка на место
   if (!_onTray() || !window.drizzleModeOn || window.drizzleTint !== MILK_TINT) milkDisarm("gone");
 }
 function milkSpots() {
   const s = _screenSpot(), c = _canvas();
   if (!s || !c) return { at: null, armed: _armed, can: milkCan() };
   const r = c.getBoundingClientRect(), h = (typeof PAN_R === "number" ? PAN_R : 80) * 0.16;
-  return { at: { x: r.left + s.x * r.width / c.width, y: r.top + (s.y - h) * r.height / c.height }, armed: _armed, can: milkCan() };
+  const cs = p => p ? { x: +(r.left + p.x * r.width / c.width).toFixed(1), y: +(r.top + p.y * r.height / c.height).toFixed(1) } : null;
+  return { at: { x: r.left + s.x * r.width / c.width, y: r.top + (s.y - h) * r.height / c.height }, armed: _armed, can: milkCan(),
+    hint: _hintShown ? { from: cs(_hintShown.from), to: cs(_hintShown.to) } : null, hintOn: milkHintOn() };
 }
 
 // Банка сгущёнки (сборка 92; ревью сборки 89: белая бутылка читалась клеем): жестяной цилиндр — светлые кромки
@@ -161,6 +194,8 @@ function milkDraw(g) {
     _shown = "tin";
   }
   g.restore();
+  _hintShown = null;
+  if (milkHintOn()) _hintDraw(g, s, bh, typeof eveGeo === "function" ? eveGeo().u : u);
 }
 
 window.milkSpots = milkSpots;

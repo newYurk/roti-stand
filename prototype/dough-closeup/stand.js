@@ -11,7 +11,7 @@
 // до 400%+ и лист «рвётся» в середине от любого движения. Замер это обнаружил сразу.
 // Число узлов сохранено (1 060 после обрезки по кругу; прежняя оценка «~1150» была на глаз,
 // пересчитано 07.09.2026), однородность рёбер восстановлена.
-const BUILD = "2026-12-02 · Сом видна по грудь, тёплая лампа · 120";
+const BUILD = "2026-12-02 · переворот за уголок, подсказки честные, «закрыто» · 121";
 const GRID = 38;                   // 38x38, в круг попадает 1 060 узлов (посчитано, не оценка)
 let SUBSTEPS = 8;                  // T2: 8–10 подшагов, 1 итерация
 let DAMP = 0.986;
@@ -468,6 +468,9 @@ function startDish(){
   }
   dish={mode:"fold",faces,folds:0,cuts:[],history:[],filling:[],message:tip("banana","коснись середины — ляжет банан",tip("fold","веди от края к середине"))};
   if(!faces.length){ dish=null; return; }
+  // Сборка 121 (свежий глаз 02.12, п. 3: «ляжет банан» — а легло яйцо): бананов нет (полка пуста, shelf.js) —
+  // строка не обещает банан, а зовёт к начинке вообще.
+  if(dish.message==="коснись середины — ляжет банан" && typeof canPlaceBanana==="function" && !canPlaceBanana()) dish.message="коснись середины — начинка";
   // Ломтики кладёт игрок (`addBananaSlice`): авто-пятно в середине убрано,
   // иначе жест «положить банан» не к чему было бы прикоснуться.
   // У материала две поверхности: 0 — та, что легла на таву при посадке, 1 — исходный
@@ -2292,11 +2295,15 @@ function beginDishGesture(id,p,client,time){
   // (ревью сборки 70). Снаружи, на стали, полоса прежняя: мах-переворот начинается и оттуда.
   const outDepth=Math.min(.30,CARRY_ZONE*inr);
   const midDepth=dish.folds>=4 && onMaterial(start,0) ? Math.min(outDepth,ENVELOPE_EDGE*inr) : outDepth;
-  const onMat=onMaterial(start,distance>midDepth ? 0 : .06);
+  // Сборка 121 (свежий глаз 02.12, п. 1: «свайп от уголка уносит роти — «неси дальше — на стол»»): пока подсказка
+  // держит угол поднятым (cues.js, cornerLift.cue), касание на самой шапке угла или у его вершины — это край, а не
+  // середина: жест идёт в переворот («почти», если слабый), роти в руку не поднимается.
+  const onCue=cornerCueAt(start);
+  const onMat=onMaterial(start,distance>midDepth && !onCue ? 0 : .06);
   // Дальше от кромки лопатки нет: палец на тесте — прижим с первого кадра, мимо теста — ничего.
   // Сложенный роти из середины можно взять и унести на стол (carryable): стоит палец — прижим,
   // повела — роти в руке. Подсказки о возможном здесь не пишутся (критерий подсказок 07.09).
-  if(distance>midDepth){
+  if(distance>midDepth && !onCue){
     if(!onMat) return;
     const press=adoptPress(start);
     dishGesture={id,start,end:start,client:at,samples,zone:"middle",t0,moved:false,press,latched:true,carryable:dish.folds>0,
@@ -2313,7 +2320,7 @@ function beginDishGesture(id,p,client,time){
   const inward=inwards[0];
   dishGesture={id,start,end:start,anchor,inward,inwards,edge,preview:null,client:at,samples,moved:false,
     zone:"edge",t0,onMat,press:null,latched:false,foldSide:openSideAt(start),
-    stroke:{start:null,path:0,lastMoveT:t0,lastT:t0,pos:{x:at.x,y:at.y}}};
+    stroke:{start:null,path:0,lastMoveT:t0,lastT:t0,pos:{x:at.x,y:at.y}},cornerCue:onCue};
   // Сборка 88: касание края на таве приподнимает этот угол — снизу виден его румянец (cornerLift).
   if(phase==="PAN" && !dishTwist){
     const nl=Math.hypot(c.x-anchor.x,c.y-anchor.y);
@@ -2716,11 +2723,13 @@ function endDishGesture(time){
     // Готовый конверт: пятой складки нет (быстрый штрих внутрь на 726 px/с давал «Складок: 5», плейтест
     // 17.11). Мах не дотянул до порога — «почти»: край приподнялся и упал. Совет «на стол» — только
     // медленному ведению от края на стол, не сразу после неудачного маха.
-    if(g.moved && !f.ok && f.speed>=FLICK_NEAR_CSS && f.path>=FLICK_MIN_PATH_CSS*.5){
+    // Сборка 121: жест начат на поднятом подсказкой угле — любой не дотянувший мах длиннее полупорога пути
+    // показывает «почти» (угол взлетает и падает): жест верный, нужно резче. Медленное ведение оттуда на стол — тоже «почти», не перенос.
+    if(g.moved && !f.ok && f.path>=FLICK_MIN_PATH_CSS*.5 && (f.speed>=FLICK_NEAR_CSS || g.cornerCue)){
       const a=dishLocal(toLocal(last.x-f.vx*.05,last.y-f.vy*.05)), b=dishLocal(toLocal(last.x,last.y)), len=Math.hypot(b.x-a.x,b.y-a.y);
       if(len>1e-9 && startAlmostFlip({x:(b.x-a.x)/len,y:(b.y-a.y)/len})){ logPanGesture("flip-almost",f,extra); return; }
     }
-    if(g.moved && f.speed<FLICK_NEAR_CSS && slideEndsOnTable(last)) dishNote("на стол — бери за середину");
+    if(g.moved && f.speed<FLICK_NEAR_CSS && slideEndsOnTable(last) && !g.cornerCue) dishNote("на стол — бери за середину");
     logPanGesture("none",f,extra); return;
   }
   const plan=forcedFold(g) || foldCapped(foldPlan(g, !!g.fastSeen || (f.speed>=FOLD_FAST_CSS && f.stale<=dishStaleMs(g))));
@@ -3824,6 +3833,14 @@ function cornerLiftCap(){
   const reach=Math.max(...P.map(p=>p.x*m.x+p.y*m.y-hinge)); if(reach<1e-6) return null;
   const mid={x:P.reduce((s,p)=>s+p.x,0)/P.length,y:P.reduce((s,p)=>s+p.y,0)/P.length};
   return {P,hinge,m,reach,V,mid,leg,side};
+}
+// Сборка 121: касание на поднятом подсказкой угле (cues.js держит cornerLift.cue) — шапка угла (cornerLiftCap().P)
+// или круг радиусом CORNER_CUE_HIT катета у его вершины (палец шире шапки). Только у готового конверта на таве.
+const CORNER_CUE_HIT = 0.9;
+function cornerCueAt(q){
+  if(!cornerLift || !cornerLift.cue || phase!=="PAN" || !dish || dish.mode!=="fold" || !envelopeDone()) return false;
+  const cap=cornerLiftCap(); if(!cap) return false;
+  return pointInPoly(cap.P,q.x,q.y) || Math.hypot(q.x-cap.V.x,q.y-cap.V.y)<=cap.leg*CORNER_CUE_HIT;
 }
 // Цвета угла в точке q (середина шапки): верх — верхняя грань теста, низ — самая нижняя грань
 // (порядок граней — снизу вверх), её сторона на стали с румянцем.

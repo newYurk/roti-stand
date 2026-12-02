@@ -130,6 +130,15 @@ function fillingTap() {
   }
   return n ? what : null;
 }
+// Сборка 121 (свежий глаз 02.12, п. 3: «второе касание ничего не делает»): касание середины, когда класть больше
+// нечего, — строка говорит, что дальше, а не молчит. Касание всё равно уходит стенду (прижим). Яйцо не называем (V10).
+function _fillingDone(cx, cy) {
+  if (typeof dish === "undefined" || !dish || dish.mode !== "fold" || dish.folds !== 0 || !dish.filling || !dish.filling.length) return;
+  if (fillingNext() || !_isMiddle(_localOf(cx, cy))) return;
+  dish.message = "начинка есть — заверни края";
+  const live = document.getElementById("live");
+  if (live) live.textContent = dish.message;
+}
 window.fillingTap = fillingTap;
 
 function bananaReset() { _pending = null; _passed = null; _syncButton(); }
@@ -181,6 +190,7 @@ function _flush() {
         _pending = { id, cx, cy, t, at: performance.now() };
         return;
       }
+      if (!_pending && !busy) _fillingDone(cx, cy);
       return _origDown.apply(this, arguments);
     };
     const move = function (id, cx, cy, t) {

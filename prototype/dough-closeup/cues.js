@@ -23,6 +23,7 @@ const CUE_MS = 2500;              // простой до подсказки, м�
 // Сборка 118 (свежий глаз 02.12: «когда снимать — непонятно», «на доске пусто»): «готово — снимай» и намеченные резы
 // проступают почти сразу — палец отпущен на CUE_FAST_MS, а не после простоя CUE_MS: это ответ на «что дальше», а не напоминание.
 const CUE_FAST_MS = 450;
+const CUE_FLICK_S = 0.22, CUE_FLICK_EVERY = 1.6;   // сборка 121: стрелка переворота выстреливает за 0,22 с, раз в 1,6 с
 const CUE_IN_S = 0.6;             // подсказка проступает за столько секунд; уходит сразу
 const CUE_CHALK = "#fff6dc", CUE_SHADE = "#4a2c1a";   // мел и его тёмный край: штрих читается и на стали, и на светлом столе утра, и на тесте
 // Слова служебной строки, которые в облике мелками заменены рисунком (начало строки). В режиме стенда они остаются.
@@ -208,7 +209,13 @@ function cueDraw(g, sx, sy, G){
     let V = hull[0]; for(const p of hull) if(p.x + p.y > V.x + V.y) V = p;
     const L = 58*u, pts = [];
     for(let i=0;i<=8;i++){ const f = i/8; pts.push({ x:V.x + 7*u + L*f, y:V.y - 3*u - 13*u*Math.sin(f*Math.PI/2) }); }
-    cueArrow(g, sx, sy, pts, u, al.flip*breath);
+    // Сборка 121 (свежий глаз 02.12, п. 1): стрелка не стоит, а «выстреливает» — за CUE_FLICK_S от угла до конца,
+    // потом держится и гаснет; раз в CUE_FLICK_EVERY секунд. Так читается рывок, а не медленное ведение.
+    const ph = (now/1000) % CUE_FLICK_EVERY, grow = Math.min(1, ph/CUE_FLICK_S), e = 1 - (1 - grow)*(1 - grow);
+    const fade = ph > CUE_FLICK_EVERY - 0.35 ? Math.max(0, (CUE_FLICK_EVERY - ph)/0.35) : 1;
+    const n = Math.max(2, Math.round(1 + e*8)), part = pts.slice(0, n);
+    if(e < 1){ const f = e*8 - (n - 2), a = pts[n - 2], b = pts[n - 1]; part[n - 1] = { x:a.x + (b.x - a.x)*Math.min(1, f), y:a.y + (b.y - a.y)*Math.min(1, f) }; }
+    cueArrow(g, sx, sy, part, u, al.flip*fade);
     shown.flip = { from:pts[0], to:pts[pts.length - 1] };
   }
   if(W.take){
