@@ -103,6 +103,34 @@ function guestKnockImage(){
     return gKnockImg = out;
   }catch(e){ return b; }
 }
+// Сборка 119 (её вопрос 02.12 «ты будешь что-нибудь генерировать?»): по умолчанию Сом — картинки из Draw Things
+// (guest/dt-som-1…4.png: ждёт, стучит, кивает, хрустит; как сделаны — guest/ART.md). Грузятся, только когда облик
+// мелками и не ?look=code (crayonArt); пока не загрузились — Сом мелком кодом, как в 116–118. Картинка выше рамки:
+// голова под навесом, ниже груди её закрывает стойка (клип guestFigure) — она стоит ЗА тележкой.
+const GUEST_ART_FILES = [1, 2, 3, 4].map(i => `guest/dt-som-${i}.png?v=119`);
+const GUEST_ART_HEADS = { 1:"guest/dt-head-1.png?v=119", 3:"guest/dt-head-3.png?v=119", 4:"guest/dt-head-4.png?v=119" };   // тетрадь и открытка
+const GUEST_ART = { top:0.04, vis:0.50, head:[0.431, 0.400, 0.520, 0.572] };   // доли рамки: отступ сверху; видно над стойкой; где середина головы по ширине картинки
+const gArt = [], gArtHead = {};
+function guestArtLoad(){
+  if(gArt.length || typeof Image === "undefined" || typeof crayonArt !== "function" || !crayonArt()) return;
+  for(const f of GUEST_ART_FILES){ const im = new Image(); im.src = f; gArt.push(im); }
+  for(const k in GUEST_ART_HEADS){ const im = new Image(); im.src = GUEST_ART_HEADS[k]; gArtHead[k] = im; }
+}
+function guestArtReady(){
+  guestArtLoad();
+  return gArt.length === 4 && gArt.every(im => im.complete && im.naturalWidth > 0) && crayonArt();
+}
+// Голова её ответа для тетради и открытки (1 ждёт, 3 кивок, 4 хруст) — или null, пока не загрузилась.
+function guestArtHead(pic){
+  if(!guestArtReady()) return null;
+  const im = gArtHead[pic] || gArtHead[1];
+  return im && im.complete && im.naturalWidth > 0 ? im : null;
+}
+// Где картинка Draw Things (пиксели холста): высота — рамка/vis, середина головы — по середине рамки.
+function guestArtRect(S, pic, dy){
+  const im = gArt[pic - 1], h = S.h*(1 - GUEST_ART.top)/GUEST_ART.vis, w = h*im.naturalWidth/im.naturalHeight;
+  return { im, x:S.x0 + S.w/2 - GUEST_ART.head[pic - 1]*w, y:S.y0 + S.h*GUEST_ART.top + dy, w, h };
+}
 function guestPictures(){ return guestCrayon() || (gImgs.length === 4 && gImgs.every(im => im.complete && im.naturalWidth > 0)); }
 // Облик мелками (решение 01.12, п. 3): вместо PNG — Сом мелком, нарисованная кодом (crayonSom в crayon.js) в холст той же
 // доли сторон; дальше её кладёт в рамку тот же код, что клал PNG. ?look=old и Node — прежние картинки.
@@ -433,6 +461,7 @@ function guestSpots(){
 // ─────────────────────────── кадр (evening.js зовёт после неба и до стойки)
 function guestDraw(g, sx, sy, G){
   if(eveDev) return;
+  guestArtLoad();                                          // сборка 119: картинки Draw Things — заранее, до её прихода
   const u = G.u;
   // полка с подарками: появляется вместе с первой вещью. С shelf.js (шаг 5) полку рисует он: она переживает вечер
   if(typeof shelfDraw === "function") shelfDraw(g, sx, sy, G);
@@ -450,6 +479,9 @@ function guestLeaving(g, sx, sy, G){
   const dx = S.w*0.95*k*k, a = Math.max(0, Math.min(1, 1.25 - 1.25*k));
   g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
   g.globalAlpha = a; g.translate(dx*sx, 0);
+  if(guestArtReady()){                                     // сборка 119: картинка Draw Things уходит вправо и тает; руку кодом поверх не рисуем
+    const A = guestArtRect(S, pic, 0); g.drawImage(A.im, A.x*sx, A.y*sy, A.w*sx, A.h*sy); g.restore(); return;
+  }
   if(guestPictures()){
     const im = guestImg(pic, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), kk = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*kk, h = im.naturalHeight*kk;
     g.drawImage(im, (S.x0 + (S.w - w)/2)*sx, (S.y0 + S.h - h)*sy, w*sx, h*sy);
@@ -471,7 +503,10 @@ function guestFigure(g, sx, sy, G){
   // между стуками (guestUrging) она ждёт с лицом картинки 1, поза и счёт прежние (guestPic по-прежнему 2)
   const face = pic === 2 && !(gKnock > 0) ? 1 : pic;
   g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
-  if(guestPictures()){
+  if(guestArtReady()){                                   // сборка 119: картинка Draw Things; вслед роти — чуть сжимается и уходит вбок
+    const A = guestArtRect(S, face, dy + (pic === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0)), turn = guestHeadTurn(), w2 = A.w*(1 - 0.07*Math.abs(turn));
+    g.drawImage(A.im, (A.x + (A.w - w2)/2 + turn*0.05*S.w)*sx, A.y*sy, w2*sx, A.h*sy);
+  } else if(guestPictures()){
     const im = guestImg(face, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), k = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*k, h = im.naturalHeight*k;
     const turn = guestHeadTurn(), x0 = S.x0 + (S.w - w)/2, y0 = S.y0 + S.h - h + dy + (pic === 2 && guestHit() ? GUEST_BOB_PX*G.u : 0);
     if(gHead > 0) guestShakeImage(g, sx, sy, im, x0, y0, w, h, turn);   // «нет»: качается голова, плечи стоят

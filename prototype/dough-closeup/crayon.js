@@ -40,13 +40,20 @@ function crayonNextHour(){
   return crayonNextH = CRAYON_START[crayonNextPhase(p)] + 0.25;
 }
 
+// Сборка 119: ?look=code — облик мелками, но Сом и пёс нарисованы кодом (как в сборках 116–118); по умолчанию они —
+// картинки из Draw Things (guest/dt-som-*.png, dog/dog-*.png, guest/ART.md). crayonLook — имя облика: crayon | code | old.
+let crayonLook = "crayon";
 function crayonWanted(){
   try {
     const q = new URLSearchParams(location.search).get("look");
-    if(q === "old" || q === "crayon"){ try { localStorage.setItem("roti_look", q); } catch(e) {} return q === "crayon"; }
-    return (localStorage.getItem("roti_look") || "crayon") === "crayon";
+    if(q === "old" || q === "crayon" || q === "code"){ try { localStorage.setItem("roti_look", q); } catch(e) {} crayonLook = q; return q !== "old"; }
+    crayonLook = localStorage.getItem("roti_look") || "crayon";
+    if(crayonLook !== "old" && crayonLook !== "code") crayonLook = "crayon";
+    return crayonLook !== "old";
   } catch(e) { return true; }
 }
+// Картинки Draw Things вместо Сом и пса кодом: облик мелками и не ?look=code (только в браузере — в Node картинок нет).
+function crayonArt(){ return crayonOn && crayonLook === "crayon" && typeof document !== "undefined"; }
 
 // Зубец бумаги: мелкие светлые и тёмные крапины, вытянутые по ходу мелка. Рисуется один раз в плитку 256².
 function crayonMakeTooth(){

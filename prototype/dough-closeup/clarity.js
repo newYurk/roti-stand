@@ -90,6 +90,12 @@ function clarityRag(p, x, y, w, h, k){
 function clarityBubbleAt(G){
   const S = guestSlot(G), pic = guestPic() || 1, R = guestPicRect(G, S, pic), u = G.u;
   const rx = 46*u, ry = 33*u;   // 38×28 → 46×33: на телефоне рисунок в облаке был мелким
+  if(typeof guestArtReady === "function" && guestArtReady()){   // сборка 119: Сом — картинка Draw Things; облако справа от её головы, не на лице
+    const A = guestArtRect(S, pic, R.dy), hx = S.x0 + S.w/2, hy = A.y + A.h*0.13, hr = A.h*0.11;
+    const x = Math.min(G.lamp.x - G.lamp.s*1.3 - rx, hx + hr + rx*0.85);
+    const y = Math.max((G.awn ? G.awn.y1 + G.awn.drop : 0) + ry + 2*u, hy - ry*0.35);
+    return { x, y, rx, ry, head:{ x:hx + hr*0.6, y:hy } };
+  }
   const x = Math.min(G.lamp.x - G.lamp.s*1.3 - rx, R.x + R.w*0.80 + rx*0.35);
   const y = Math.max((G.awn ? G.awn.y1 + G.awn.drop : 0) + ry + 2*u, R.y + R.h*0.16);
   return { x, y, rx, ry, head:{ x:R.x + R.w*0.60, y:R.y + R.h*0.34 } };
@@ -140,8 +146,10 @@ function clarityDogWish(){
 }
 function clarityDogAt(G){
   const D = nightDogBox(G), u = G.u, rx = 34*u, ry = 25*u;
-  const head = { x:D.x0 + D.w*0.84, y:D.y0 + D.h*0.22 };
-  const x = Math.max(rx + 4*u, Math.min(G.W - rx - 4*u, D.x0 + D.w*0.70)), y = D.y0 - ry - 10*u;
+  // сборка 119: пёс — картинка Draw Things; облако над его настоящей головой (сидящий выше рамки)
+  const A = typeof nightArtReady === "function" && nightArtReady() ? nightArtRect(G, nightDogPose()) : null;
+  const head = A ? A.head : { x:D.x0 + D.w*0.84, y:D.y0 + D.h*0.22 }, top = A ? Math.min(D.y0, A.y) : D.y0;
+  const x = Math.max(rx + 4*u, Math.min(G.W - rx - 4*u, D.x0 + D.w*0.70)), y = top - ry - 10*u;
   return { x, y, rx, ry, head };
 }
 function clarityDogCloud(g, sx, sy, G){
