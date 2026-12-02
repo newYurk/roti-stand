@@ -275,12 +275,13 @@ function clarityDraw(g, sx, sy, G){
     const L = eveLidAt(G);
     clarityLast.lid = clarityLabel(g, sx, sy, G, ["Закрыто"], L.x, L.y - G.lidR*TILT*0.12, { size:15, big:17, rot:-0.06 });
   }
+  // облака — раньше вывески: вывеска, возвращённая касанием облака (сборка 121), ложится поверх него, а не под ним
+  if(typeof GST !== "undefined" && GST.here) clarityLast.bubble = clarityBubble(g, sx, sy, G);
+  clarityLast.dog = clarityDogCloud(g, sx, sy, G);
   if(clarityGoalOn()){
     const S = guestSlot(G);
     clarityLast.goal = clarityLabel(g, sx, sy, G, clarityGoalLines(), G.W/2, S.y0 + S.h*0.5, { size:15, big:21, max:Math.min(G.W - 28*G.u, 330*G.u) });
   }
-  if(typeof GST !== "undefined" && GST.here) clarityLast.bubble = clarityBubble(g, sx, sy, G);
-  clarityLast.dog = clarityDogCloud(g, sx, sy, G);
   if(clarityClosedOn()){
     const S = typeof eveDaySign === "function" ? eveDaySign(G) : { x:G.bowl.x, y:G.bowl.y - G.bowl.ry, r:0 }, u = G.u;
     clarityLast.closed = clarityLabel(g, sx, sy, G, clarityClosedLines(), Math.max(110*u, Math.min(G.W - 110*u, S.x)), S.y - S.r - 30*u,
