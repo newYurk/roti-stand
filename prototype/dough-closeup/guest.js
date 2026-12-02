@@ -63,6 +63,10 @@ let gKnockBall = 0;                                             // шарик, �
 let gAgain = 0, gWatch = 0, gWatchDir = 0, gWatchAt = null;   // до повтора стука; взгляд вслед: остаток, сторона (−1, 0 — вниз, 1), куда
 let gHeadT = GUEST_SHAKE_HEAD_S;                         // длина идущего качания головой (#119: отказа нет — качание не запускается, рисунок оставлен рисовальщику)
 let gPale = null;                                       // кэш самой бледной точки края (guestPaleEdge)
+// Сборка 117 (понятность, плейтест 01.12: «почему она продолжает стоять, когда ей дали»): уход виден — она встаёт,
+// машет и уходит вправо за GUEST_GONE_S; раньше пропадала в один кадр. gGonePic — с каким лицом уходит.
+const GUEST_GONE_S = 1.6;
+let gGone = 0, gGonePic = 1;
 
 // ─────────────────────────── картинки
 // Сначала спрашивается только первый файл: пока картинок нет, это один отказ сервера, а не четыре.
@@ -152,7 +156,7 @@ function guestFryNow(){
 function guestReset(){
   GST = guestFresh(); guestEvents = [];
   gWait = gKnock = gKnockAge = gAnswer = gStep = gBest = gBall = gHead = gFlips = gAgain = gWatch = gWatchDir = 0; gSat = gMain = false; panKnock = 0;
-  gWatchAt = null; gHeadT = GUEST_SHAKE_HEAD_S; gPale = null; gKnockBall = 0;
+  gWatchAt = null; gHeadT = GUEST_SHAKE_HEAD_S; gPale = null; gKnockBall = 0; gGone = 0; gGonePic = 1;
 }
 
 // ─────────────────────────── ход гостя
@@ -175,6 +179,8 @@ function guestKnock(seconds, event){
 }
 function guestLeave(why){
   if(!GST.here) return;
+  const last = GST.answers[GST.answers.length - 1];
+  gGonePic = last ? (last.answer === "crunch" ? 4 : 3) : 1; gGone = why === "evening-over" ? 0 : GUEST_GONE_S;   // сборка 117: уход виден
   GST.here = false; GST.gone = true; gWait = gKnock = gAnswer = 0; panKnock = 0;
   guestLog("leave", { why, answers:GST.answers.map(a => a.answer) });
 }
@@ -209,6 +215,7 @@ function guestServe(client){
 }
 function guestUpdate(dt){
   guestMark();
+  if(gGone > 0) gGone = Math.max(0, gGone - dt);
   if(eveDev){ panKnock = 0; return; }
   if(EVE.over || !EVE.lamp){ if(GST.here) guestLeave("evening-over"); panKnock = 0; return; }
   if(EVE.lid){ panKnock = 0; return; }                     // тава под крышкой: стук не идёт (картинка 1), счёт стоит и пойдёт с того же места
@@ -419,7 +426,8 @@ function guestSpots(){
     gaze:(g => ({ x:+g.x.toFixed(3), y:+g.y.toFixed(3) }))(guestGaze(G, S)), lean:+(guestLean()*S.h*ky).toFixed(2), watch:+guestWatchK().toFixed(3), watchDir:gWatchDir,
     arm:guestKnocking() ? (K => ({ rim:c(K.rim.x, K.rim.y), at:c(K.at.x, K.at.y), hit:K.hit, marks:K.marks,
       pale:K.pale ? { cook:+K.pale.cook.toFixed(3), low:+K.pale.low.toFixed(3), edge:K.pale.samples.map(q => ({ ...c(q.x, q.y), cook:+q.cook.toFixed(3), src:q.src, side:q.side })) } : null }))(guestKnockAt(G, S)) : null,
-    again:+gAgain.toFixed(2), urging:guestUrging(), counterTop:r.top + G.counter.y0*ky };
+    again:+gAgain.toFixed(2), urging:guestUrging(), counterTop:r.top + G.counter.y0*ky, leaving:+gGone.toFixed(2),
+    wish:typeof clarityWish === "function" ? clarityWish() : null };
 }
 
 // ─────────────────────────── кадр (evening.js зовёт после неба и до стойки)
@@ -434,6 +442,26 @@ function guestDraw(g, sx, sy, G){
     GST.gifts.forEach((gift, i) => guestGift(g, sx, sy, gift, F.x0 + F.cell*(i + 0.55), F.y, u));
   }
   guestFigure(g, sx, sy, G);
+  if(!GST.here && gGone > 0) guestLeaving(g, sx, sy, G);
+}
+// Сборка 117: уходит — в полный рост (не «села»), с последним лицом, машет рукой и уходит вправо, тая.
+function guestLeaving(g, sx, sy, G){
+  const S = guestSlot(G), k = 1 - gGone/GUEST_GONE_S, pic = gGonePic, u = G.u;
+  const dx = S.w*0.95*k*k, a = Math.max(0, Math.min(1, 1.25 - 1.25*k));
+  g.save(); g.beginPath(); g.rect(0, 0, G.W*sx, S.zone.y1*sy); g.clip();
+  g.globalAlpha = a; g.translate(dx*sx, 0);
+  if(guestPictures()){
+    const im = guestImg(pic, Math.min(S.w, S.h*GUEST_SLOT.aspect)*sx, G, S), kk = Math.min(S.w/im.naturalWidth, S.h/im.naturalHeight), w = im.naturalWidth*kk, h = im.naturalHeight*kk;
+    g.drawImage(im, (S.x0 + (S.w - w)/2)*sx, (S.y0 + S.h - h)*sy, w*sx, h*sy);
+  } else guestPlaceholder(g, sx, sy, S, 0, pic, 0, { x:0, y:1 });
+  // машет: ладонь над правым плечом ходит туда-сюда
+  const wave = Math.sin(k*Math.PI*6)*0.05*S.w, hx = S.x0 + S.w*0.80 + wave, hy = S.y0 + S.h*0.50;
+  const sleeve = guestCrayon() && typeof CRAYON_SOM !== "undefined" ? CRAYON_SOM.blouse : "#8a4b3c";   // рукав её кофты
+  g.strokeStyle = sleeve; g.lineWidth = Math.max(3, 15*u*sx); g.lineCap = "round";
+  g.beginPath(); g.moveTo((S.x0 + S.w*0.72)*sx, (S.y0 + S.h*0.88)*sy); g.lineTo(hx*sx, (hy + 12*u)*sy); g.stroke();
+  if(typeof crayonBlob === "function" && guestCrayon()) crayonBlob(g, hx*sx, hy*sy, 9*u*sx, 11*u*sy, "#c98a56");
+  else { g.fillStyle = "#c08a5a"; g.beginPath(); g.ellipse(hx*sx, hy*sy, 8*u*sx, 9*u*sy, 0, 0, Math.PI*2); g.fill(); }
+  g.restore();
 }
 // Сама гостья: всё, что ниже верхнего края стойки, обрезано — за стойкой её не видно (и «села», и PNG).
 function guestFigure(g, sx, sy, G){
