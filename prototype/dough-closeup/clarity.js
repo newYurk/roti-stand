@@ -153,8 +153,10 @@ function clarityCloud(g, sx, sy, G, B, wish, flash){
   }
   // сборка 118 (свежий глаз: «жёлтая штука в облаке — банан, подарок или оценка?»): в облаке только её лицо;
   // подарок не рисуется здесь, а летит от неё на полку (shelf.js, дугой). Хруст — широкая улыбка и сердце, кивок — улыбка.
-  if(wish === "crunch"){ claritySmile(g, X - 17*k*sc, Y + 1*k, 13*k*sc, true); clarityHeart(g, X + 19*k*sc, Y + 1*k, 13*k*sc); }
-  if(wish === "nod") claritySmile(g, X, Y + 1*k, 14*k*sc, false);
+  // сборка 122 (проверка свежим глазом 2: «румяное и хрустящее» нигде не проверяется): в ответе — КАКОЕ роти она получила.
+  // хруст — румяное с лучиками и сердце; кивок — бледное и простая улыбка.
+  if(wish === "crunch"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, false); clarityHeart(g, X + 21*k*sc, Y + 1*k, 12*k*sc); }
+  if(wish === "nod"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, true); claritySmile(g, X + 21*k*sc, Y + 1*k, 12*k*sc, false); }
   g.restore();
   return { ...B, wish };
 }
@@ -225,11 +227,12 @@ function clarityClosedLines(){
 }
 
 // Румяное хрустящее роти: золотой конверт с корочкой и лучиками хруста по бокам.
-function clarityRoti(g, x, y, k, t, flash){
-  const h = 10*k, gold = typeof crayonCol === "function" ? crayonCol("roti", "#d9a441") : "#d9a441";
+// pale — бледное роти (ответ «кивок», сборка 122): светлое, без румяных пятен и без лучиков хруста.
+function clarityRoti(g, x, y, k, t, flash, pale){
+  const h = 10*k, fill = pale ? "#e4cc94" : "#d6a04a", gold = typeof crayonCol === "function" ? crayonCol("roti", "#d9a441") : "#d9a441";
   g.save(); g.translate(x, y); g.rotate(-0.12);
-  if(typeof crayonRect === "function" && typeof crayonOn !== "undefined" && crayonOn) crayonRect(g, -h, -h*0.8, 2*h, 1.6*h, "#d6a04a");
-  else { g.fillStyle = "#d6a04a"; g.fillRect(-h, -h*0.8, 2*h, 1.6*h); }
+  if(typeof crayonRect === "function" && typeof crayonOn !== "undefined" && crayonOn) crayonRect(g, -h, -h*0.8, 2*h, 1.6*h, fill);
+  else { g.fillStyle = fill; g.fillRect(-h, -h*0.8, 2*h, 1.6*h); }
   g.strokeStyle = "#8a4a1c"; g.lineWidth = Math.max(1, 1.8*k); g.strokeRect(-h, -h*0.8, 2*h, 1.6*h);
   g.globalAlpha = 0.7; g.beginPath(); g.moveTo(0, -h*0.8); g.lineTo(0, h*0.8); g.moveTo(-h, 0); g.lineTo(h, 0); g.stroke();
   if(flash > 0 && Math.sin(flash*Math.PI*6) > 0){                         // сборка 118: «сначала нарежь» — крест вспыхивает
@@ -237,6 +240,7 @@ function clarityRoti(g, x, y, k, t, flash){
     g.beginPath(); g.moveTo(0, -h*0.95); g.lineTo(0, h*0.95); g.moveTo(-h*1.1, 0); g.lineTo(h*1.1, 0); g.stroke();
     g.strokeStyle = "#8a4a1c"; g.lineWidth = Math.max(1, 1.8*k);
   }   // резы крестом, как роти в тетради (сгиб «V» читался как письмо-конверт)
+  if(pale){ g.restore(); return; }
   g.fillStyle = "#a8582a"; for(const [a, b] of [[-0.45, 0.35], [0.3, 0.45], [0.55, -0.1]]){ g.beginPath(); g.ellipse(a*h, b*h, 1.6*k, 1.2*k, 0, 0, Math.PI*2); g.fill(); }   // румяные пятна
   g.globalAlpha = 0.6 + 0.4*Math.abs(Math.sin(t*3));                        // хруст: лучики мигают
   g.strokeStyle = "#7e3c10"; g.lineWidth = Math.max(1, 2*k);
