@@ -601,7 +601,7 @@ test('F7', 'build 95 — margarine is visible: a touch leaves a dent (at most 7)
   return { summary: out.join(' · ') };
 });
 
-test('F8', 'build 121 — the lifted corner of the cue is the edge: while cues.js holds the corner up (cornerLift.cue), a slow drag that starts on the corner toward the table is never a carry — the corner lifts and drops («почти», flip-almost), the roti stays on the tava; a fast flick from there turns it; with no cue the same start is the middle (a carry). The filling line is honest: no bananas — «коснись середины — начинка»; a tap when nothing more lands — «начинка есть — заверни края»', () => {
+test('F8', 'build 121 — the lifted corner of the cue is the edge: while cues.js holds the corner up (cornerLift.cue), a slow drag that starts on the corner toward the table is never a carry — the corner lifts and drops («почти», flip-almost), the roti stays on the tava; a fast flick from there turns it; build 123: the corner circle is at least 40 CSS px, and before the first flip the same start with no cue is the edge too (after the flip — the middle, a carry), «неси дальше — на стол» never before the first flip. The filling line is honest: no bananas — «коснись середины — начинка»; a tap when nothing more lands — «начинка есть — заверни края»', () => {
   const out = [];
   const cue = h => {   // what cueCorner(true) in cues.js does (cues.js is not loaded in Node)
     h.run(`(()=>{let V=null,b=-Infinity;for(const p of dish.hull){const s=p.x+p.y;if(s>b){b=s;V=p;}}const c=dishCentroid(),R=Math.hypot(c.x-V.x,c.y-V.y);
@@ -630,11 +630,28 @@ test('F8', 'build 121 — the lifted corner of the cue is the edge: while cues.j
   dragTo(h, m2.c, e, 900); h.frames(60);
   r = lastPan(h); assert.equal(r.outcome, 'flip', `fast flick from the cue corner: a flip, got ${r.outcome}`); assert.equal(h.run('dish.flips'), 1);
   out.push(`fast from corner → ${r.outcome}`);
-  // without the cue the same deep point is the middle: a carry to the table, as before
-  const k = guest(); fried(k); cue(k); const m3 = capMid(k); k.run('cornerLift=null');
+  // build 123 (fresh eyes 3: a flick started next to the corner gave «неси дальше — на стол»): the corner circle is at
+  // least CORNER_CUE_CSS (40 CSS px) wide, and BEFORE THE FIRST FLIP the edge band of the envelope is the wide one
+  // (outDepth) even with no cue — the same deep start is the edge, never a carry, and «неси дальше — на стол» never shows
+  const k = guest(); fried(k); cue(k);
+  const wide = k.J('(()=>{const C=cornerLiftCap(),c=dishCentroid(),L=Math.hypot(c.x-C.V.x,c.y-C.V.y),R=Math.max(C.leg*CORNER_CUE_HIT,cornerCueCss()),d=(C.leg*CORNER_CUE_HIT+R)/2;const q={x:C.V.x+(C.V.x-c.x)/L*d*0.98,y:C.V.y+(C.V.y-c.y)/L*d*0.98};return {px:cornerCueCss()>C.leg*CORNER_CUE_HIT,on:cornerCueAt(q),css:R*__harness.dishToClient({x:1,y:0}).x-R*__harness.dishToClient({x:0,y:0}).x}})()');
+  assert.equal(wide.on, true, `a point beyond 0.9 of the leg but within 40 CSS px of the corner is on the cue (${JSON.stringify(wide)})`);
+  const m3 = capMid(k); k.run('cornerLift=null');
   dragTo(k, m3.c, { x: w.x, y: w.y }, 220); k.frames(60);
-  r = lastPan(k); out.push(`same start, no cue → ${r.outcome}`);
-  assert.ok(r.outcome === 'remove' || r.outcome === 'carry-back' || r.outcome === 'carry-refused', `no cue: the middle carries (${r.outcome})`);
+  r = lastPan(k); out.push(`same start, no cue, first side → ${r.outcome}`);
+  assert.ok(!['remove', 'carry-back', 'carry-refused'].includes(r.outcome), `no cue before the first flip: the edge, not a carry (${r.outcome})`);
+  assert.equal(k.run('phase'), 'PAN'); assert.equal(k.run('dish.mode'), 'fold'); assert.notEqual(live(k), 'неси дальше — на стол');
+  // after the first flip the narrow band is back: the same deep start (no cue) is the middle — a carry, as before
+  edgeStroke(k, { v: 700 }); k.frames(40); assert.equal(k.run('dish.flips'), 1, 'flipped');
+  cue(k); const m4 = capMid(k); k.run('cornerLift=null');
+  dragTo(k, m4.c, { x: w.x, y: w.y }, 220); k.frames(60);
+  r = lastPan(k); out.push(`same start, no cue, after the flip → ${r.outcome}`);
+  assert.ok(r.outcome === 'remove' || r.outcome === 'carry-back' || r.outcome === 'carry-refused', `after the first flip, no cue: the middle carries (${r.outcome})`);
+  // a carry released over the tava before the first flip: no «неси дальше — на стол»
+  const z = guest(); fried(z); const zc = z.J('(()=>{const b=dishBounds();return __harness.dishToClient({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2})})()');
+  dragTo(z, zc, { x: zc.x + 30, y: zc.y + 12 }, 200); z.frames(30);
+  out.push(`short carry, first side → ${lastPan(z).outcome}, line «${live(z) || '—'}»`);
+  assert.notEqual(live(z), 'неси дальше — на стол', 'before the first flip the stand never says «неси дальше — на стол»');
   // the filling line: no bananas → «начинка»; a tap when nothing more lands → «начинка есть — заверни края»
   const g = guest(); g.run('globalThis.__cpb=canPlaceBanana;canPlaceBanana=()=>false'); light(g); onPan(g);
   assert.equal(live(g), 'коснись середины — начинка', 'no bananas: the line does not promise a banana');

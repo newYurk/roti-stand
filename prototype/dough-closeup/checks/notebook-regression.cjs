@@ -338,73 +338,74 @@ test('N3', 'while the notebook is open frying stands for 10 s and Som does not c
   return { summary: `open 10 s: dry ${a.dry.toFixed(4)}→${b.dry.toFixed(4)}, cook ${a.cook.toFixed(4)}→${b.cook.toFixed(4)}, pan time ${a.t.toFixed(2)}→${b.t.toFixed(2)} s; closed 10 s: pan time ${c.t.toFixed(2)} s, cook ${c.cook.toFixed(4)}` };
 });
 
-test('N4', 'it opens by itself once per evening: after Som\'s first answer, for 1.2 s; a touch then closes it and reaches the table; not after the second answer, not after a reload, not for a counter roti', () => {
+test('N4', 'build 123 (fresh eyes 3: «it opened by itself mid-play»): it never opens by itself; once per evening, after Som\'s first answer, the notebook on the table hops for 2.2 s («something is written here»); the line «Тетрадь помнит вечера сама» waits until the player opens it; not after the second answer, not after a reload, not for a counter roti, not over a ball in work or under the radio menu', () => {
   const h = nb(); light(h);
   onPan(h); arrive(h); finish(h); serve(h, h.gs().som);
-  assert.equal(h.n().open, 0, 'not during her answer');
-  let n = 0; while (!h.n().open && n < 400) { h.frames(1); n++; }
-  assert.equal(h.n().open, 2, 'it peeks open');
+  assert.equal(h.n().nudge, 0, 'not during her answer');
+  let n = 0; while (!(h.n().nudge > 0) && n < 400) { h.frames(1); n++; }
+  assert.ok(h.n().nudge > 0, 'the notebook hops'); assert.equal(h.n().open, 0, 'it does NOT open by itself');
   assert.equal(h.pic(), 1, 'her answer has been shown in full');
-  assert.equal(h.run('fryHold'), true);
-  let m = 0; while (h.n().open && m < 400) { h.frames(1); m++; }
-  assert.ok(Math.abs(m / 60 - 1.2) < 0.05, `open for 1.2 s (${(m / 60).toFixed(2)} s)`);
-  assert.equal(h.run('fryHold'), false);
-  assert.deepEqual(h.nev(), ['snap:som', 'open:peek', 'close:auto']);
+  assert.equal(h.run('fryHold'), false, 'the hop does not hold the frying');
+  let m = 0; while (h.n().nudge > 0 && m < 400) { h.frames(1); m++; }
+  assert.ok(Math.abs(m / 60 - 2.2) < 0.1, `hops for 2.2 s (${(m / 60).toFixed(2)} s)`);
+  assert.deepEqual(h.nev(), ['snap:som', 'nudge']);
   assert.equal(h.NB().peeked, true); assert.equal(h.saved().notebook.peeked, true);
-  // build 117: the line «Тетрадь помнит вечера сама» shows until the notebook is closed for the first time; then it is gone, also after a reload
-  assert.equal(h.NB().memo, true); assert.equal(h.saved().notebook.memo, true);
-  sec(h, 5); assert.equal(h.n().open, 0, 'never again by itself');
+  // build 117/123: the line «Тетрадь помнит вечера сама» is not read yet — it shows when the player opens the notebook
+  assert.equal(h.NB().memo, false, 'memo not read: the notebook was never open');
+  sec(h, 5); assert.equal(h.n().nudge, 0, 'never again by itself'); assert.equal(h.n().open, 0);
   // not after a reload
-  const r = reloadN(h); sec(r, 5); assert.equal(r.n().open, 0); assert.equal(r.NB().memo, true, 'memo survives a reload'); assert.deepEqual(r.nev(), ['snap:som', 'open:peek', 'close:auto'], 'no second peek after a reload');
+  const r = reloadN(h); sec(r, 5); assert.equal(r.n().nudge, 0); assert.equal(r.n().open, 0); assert.deepEqual(r.nev(), ['snap:som', 'nudge'], 'no second hop after a reload');
+  // the player opens it: the memo line is there; closing it marks the memo read (and it survives a reload)
+  tap(r, r.n().item); assert.equal(r.n().open, 1); tap(r, r.spots().work); assert.equal(r.n().open, 0);
+  assert.equal(r.NB().memo, true, 'memo read once the player closed it'); const r2 = reloadN(r); assert.equal(r2.NB().memo, true, 'memo survives a reload');
   // not after the second answer
   nextBall(h); onPan(h); until(h, 'guestPic()===1&&GST.here'); finish(h); serve(h, h.gs().som);
   assert.equal(h.g().answers.length, 2); sec(h, 6);
-  assert.deepEqual(h.nev(), ['snap:som', 'open:peek', 'close:auto', 'snap:som']);
-  // a touch during the peek closes it and goes on to the scene: the bowl gives the next ball
+  assert.deepEqual(h.nev(), ['snap:som', 'nudge', 'snap:som']);
+  // a touch during the hop goes straight to the scene: the bowl gives the next ball
   const p = nb(); light(p); onPan(p); arrive(p); finish(p); serve(p, p.gs().som);
-  until(p, 'notebookSpots().open===2'); p.frames(6);
+  until(p, 'notebookSpots().nudge>0'); p.frames(6);
   tap(p, p.spots().bowl);
-  assert.equal(p.n().open, 0); assert.equal(p.eve().ball, true, 'the peek does not eat the touch');
-  assert.deepEqual(p.nev(), ['snap:som', 'open:peek', 'close:pass']);
-  // a finger on the screen (on the free table) holds the peek back; it comes when the finger is lifted
+  assert.equal(p.n().open, 0); assert.equal(p.eve().ball, true, 'the hop does not eat the touch');
+  // a finger on the screen (on the free table) holds the hop back; it comes when the finger is lifted
   const f = nb(); light(f); onPan(f); arrive(f); finish(f); serve(f, f.gs().som);
   const w = f.spots().work;
   f.touch('start', 't1', w.x, w.y); sec(f, 5);
-  assert.equal(f.n().open, 0, 'not under a finger');
+  assert.equal(f.n().nudge, 0, 'not under a finger');
   f.touch('end', 't1', w.x, w.y); f.frames(3);
-  assert.equal(f.n().open, 2);
-  // the next ball taken before the peek: it does not slide over the dough in work, it waits for the next serve
+  assert.ok(f.n().nudge > 0);
+  // the next ball taken before the hop: it waits for the next serve
   const b = nb(); light(b); onPan(b); arrive(b); finish(b); serve(b, b.gs().som);
   nextBall(b); sec(b, 6);
-  assert.equal(b.n().open, 0, 'not over a ball in work'); assert.equal(b.NB().peeked, false);
-  onPan(b); sec(b, 3); assert.equal(b.n().open, 0, 'not over the tava either');
+  assert.equal(b.n().nudge, 0, 'not over a ball in work'); assert.equal(b.NB().peeked, false);
+  onPan(b); sec(b, 3); assert.equal(b.n().nudge, 0, 'not over the tava either');
   finish(b); serve(b, b.spots().counter);
-  assert.equal(b.n().open, 0, 'not at the very moment of the serve');
-  let bw = 0; while (!b.n().open && bw < 400) { b.frames(1); bw++; }
-  assert.equal(b.n().open, 2, 'it comes after the next serve'); assert.ok(bw > 60 && bw < 160, `about 2.5 s after it (${bw} frames)`);
-  assert.deepEqual(b.nev(), ['snap:som', 'snap:counter', 'open:peek']);
-  // not under the radio menu: the peek waits until the menu is closed
+  assert.equal(b.n().nudge, 0, 'not at the very moment of the serve');
+  let bw = 0; while (!(b.n().nudge > 0) && bw < 400) { b.frames(1); bw++; }
+  assert.ok(b.n().nudge > 0, 'it comes after the next serve'); assert.ok(bw > 60 && bw < 160, `about 2.5 s after it (${bw} frames)`);
+  assert.deepEqual(b.nev(), ['snap:som', 'snap:counter', 'nudge']);
+  // not under the radio menu: the hop waits until the menu is closed
   const m4 = nb(); light(m4); onPan(m4); arrive(m4); finish(m4); serve(m4, m4.gs().som);
   tap(m4, m4.spots().radio); assert.equal(m4.nodes.get('radioSheet').hidden, false);
-  sec(m4, 6); assert.equal(m4.n().open, 0, 'not under the radio menu'); assert.equal(m4.NB().peeked, false);
+  sec(m4, 6); assert.equal(m4.n().nudge, 0, 'not under the radio menu'); assert.equal(m4.NB().peeked, false);
   m4.nodes.get('evClose').fire('click'); m4.frames(3);
-  assert.equal(m4.n().open, 2, 'it comes when the menu is closed');
+  assert.ok(m4.n().nudge > 0, 'it comes when the menu is closed');
   // a reload while Som is still answering: not on the first frame — 2.5 s after the load
   const a4 = nb(); light(a4); onPan(a4); arrive(a4); finish(a4); serve(a4, a4.gs().som);
   assert.ok(a4.run('gAnswer') > 1, 'she is still answering');
   const ar = reloadN(a4); ar.frames(6);
-  assert.equal(ar.n().open, 0, 'not on the first frames after the reload');
-  let aw = 6; while (!ar.n().open && aw < 400) { ar.frames(1); aw++; }
-  assert.equal(ar.n().open, 2); assert.ok(Math.abs(aw / 60 - 2.5) < 0.1, `2.5 s after the load (${(aw / 60).toFixed(2)} s)`);
-  // a reload with a ball in work: no peek over the dough
+  assert.equal(ar.n().nudge, 0, 'not on the first frames after the reload');
+  let aw = 6; while (!(ar.n().nudge > 0) && aw < 400) { ar.frames(1); aw++; }
+  assert.ok(ar.n().nudge > 0); assert.ok(Math.abs(aw / 60 - 2.5) < 0.1, `2.5 s after the load (${(aw / 60).toFixed(2)} s)`);
+  // a reload with a ball in work: no hop over the dough
   const a5 = nb(); light(a5); onPan(a5); arrive(a5); finish(a5); serve(a5, a5.gs().som); nextBall(a5);
-  const ar5 = reloadN(a5); sec(ar5, 6); assert.equal(ar5.eve().ball, true); assert.equal(ar5.n().open, 0);
-  // a roti put on the counter (Som did not get it) does not open it
+  const ar5 = reloadN(a5); sec(ar5, 6); assert.equal(ar5.eve().ball, true); assert.equal(ar5.n().nudge, 0); assert.equal(ar5.n().open, 0);
+  // a roti put on the counter (Som did not get it) does not make it hop
   const c = nb(); light(c); ball(c); sec(c, 6);
   assert.deepEqual(c.nev(), ['snap:counter']);
-  // the next evening it may open once again
+  // the next evening it may hop once again
   assert.equal(h.run('(notebookNewEvening("lump",true),NB.peeked)'), false);
-  return { summary: `peek ${(n / 60).toFixed(2)} s after the serve, open ${(m / 60).toFixed(2)} s; ball taken first: ${(bw / 60).toFixed(2)} s after the next serve; reload in her answer: ${(aw / 60).toFixed(2)} s after the load; events ${h.nev().join(' ')}` };
+  return { summary: `hop ${(n / 60).toFixed(2)} s after the serve, for ${(m / 60).toFixed(2)} s; ball taken first: ${(bw / 60).toFixed(2)} s after the next serve; reload in her answer: ${(aw / 60).toFixed(2)} s after the load; events ${h.nev().join(' ')}` };
 });
 
 test('N5', 'paging: arrows and swipes between evenings, an arrow only where there is an evening; the eighth evening pushes the first out', () => {

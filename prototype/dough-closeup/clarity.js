@@ -59,6 +59,12 @@ function clarityGoalLines(){
 function clarityWish(){
   if(clarityQuiet() || typeof GST === "undefined" || !GST.here) return null;
   if(gAnswer > 0){ const a = GST.answers[GST.answers.length - 1]; return a ? a.answer : null; }
+  // сборка 123 (свежий глаз 3: «хмурится с кулаком без причины»): пока она стучит или ждёт с кулаком на стойке,
+  // в облаке — роти и стрелка переворота: стук — про «переверни», а не про «ты опаздываешь».
+  // Только когда стук и правда про переворот: конверт сложен и видимая сторона ещё не дожарена (guestWantsFlip). Стук
+  // «теплее» после переворота (новая ступень жарки) и первый стук над раскрытым листом — без стрелки.
+  const flipNow = typeof guestWantsFlip === "function" && guestWantsFlip() && typeof envelopeDone === "function" && envelopeDone();
+  if(flipNow && ((typeof gKnock !== "undefined" && gKnock > 0) || (typeof guestUrging === "function" && guestUrging()))) return "flip";
   return GST.answers.length ? "more" : "want";
 }
 
@@ -146,6 +152,7 @@ function clarityCloud(g, sx, sy, G, B, wish, flash){
   g.strokeStyle = "rgba(58,42,36,0.55)"; g.lineWidth = Math.max(1, 1.6*k);
   g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, Math.PI*2); g.stroke();
   const sc = B.rx/(46*u);                                   // облако пса меньше — рисунок в нём тоже (46 — rx облака Сом, CSS px)
+  if(wish === "flip"){ clarityRoti(g, X - 14*k*sc, Y, k*sc*1.15, t, 0, false); clarityFlipArrow(g, X + 24*k*sc, Y, 12*k*sc, t); }
   if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k*sc : 0), Y, k*sc*(wish === "more" ? 1.2 : 1.5), t, flash);
   if(wish === "more"){
     g.fillStyle = CLARITY_INK; g.font = `${(18*k*sc).toFixed(1)}px ${CLARITY_FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
@@ -248,6 +255,18 @@ function clarityRoti(g, x, y, k, t, flash, pale){
     const c = Math.cos(a), si = Math.sin(a);
     g.beginPath(); g.moveTo(s*(h + 2.5*k)*c, (h*0.8 + 2*k)*si); g.lineTo(s*(h + 8*k)*c, (h*0.8 + 7*k)*si); g.stroke();
   }
+  g.restore();
+}
+// Стрелка переворота (сборка 123): дуга почти по кругу с наконечником — «переверни»; чуть качается, как мах.
+function clarityFlipArrow(g, x, y, r, t){
+  g.save(); g.translate(x, y); g.rotate(0.25*Math.sin(t*5));
+  g.strokeStyle = CLARITY_INK; g.fillStyle = CLARITY_INK; g.lineWidth = Math.max(1.2, r*0.22); g.lineCap = "round";
+  const a0 = -Math.PI*0.15, a1 = Math.PI*1.35;
+  g.beginPath(); g.arc(0, 0, r, a0, a1); g.stroke();
+  const ex = Math.cos(a1)*r, ey = Math.sin(a1)*r, tx = -Math.sin(a1), ty = Math.cos(a1), hl = r*0.55;
+  g.beginPath(); g.moveTo(ex + tx*hl*0.9, ey + ty*hl*0.9);
+  g.lineTo(ex + (-tx*0.2 + Math.cos(a1)*0.55)*hl, ey + (-ty*0.2 + Math.sin(a1)*0.55)*hl);
+  g.lineTo(ex + (-tx*0.2 - Math.cos(a1)*0.55)*hl, ey + (-ty*0.2 - Math.sin(a1)*0.55)*hl); g.closePath(); g.fill();
   g.restore();
 }
 function clarityHeart(g, x, y, r){
