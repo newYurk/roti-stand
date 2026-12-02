@@ -640,6 +640,7 @@ function eveningDraw(g, sx, sy, layer){
   bulb();
   }
   g.restore();
+  if(CR && typeof crayonGlow === "function") crayonGlow(g, sx, sy, G, swing);   // сборка 120: тёплый свет лампы на стойку и Сом (crayon.js)
   if(EVE.over && eveDayOn()) eveDaySignDraw(g, sx, sy, G, CR);   // знак мелом: когда вернётся тесто — поверх сумерек
   { const R = eveRingAt(G); if(R && typeof g.setLineDash === "function") eveRingDraw(g, sx, sy, R, u); }   // «тронь здесь» — поверх сумерек
   if(typeof cueDraw === "function") cueDraw(g, sx, sy, G);            // подсказки без слов: жарка, переворот, нарезка (cues.js, #118)

@@ -91,8 +91,8 @@ function clarityBubbleAt(G){
   const S = guestSlot(G), pic = guestPic() || 1, R = guestPicRect(G, S, pic), u = G.u;
   const rx = 46*u, ry = 33*u;   // 38×28 → 46×33: на телефоне рисунок в облаке был мелким
   if(typeof guestArtReady === "function" && guestArtReady()){   // сборка 119: Сом — картинка Draw Things; облако справа от её головы, не на лице
-    const A = guestArtRect(S, pic, R.dy), hx = S.x0 + S.w/2, hy = A.y + A.h*0.13, hr = A.h*0.11;
-    const x = Math.min(G.lamp.x - G.lamp.s*1.3 - rx, hx + hr + rx*0.85);
+    const A = guestArtRect(S, pic, R.dy), hx = S.x0 + S.w/2, hy = A.y + A.h*0.13, hr = A.h*0.155;   // сборка 120: полуширина головы с серьгами — 0,155 высоты картинки (было 0,11: облако заходило на щёку)
+    const x = Math.min(G.lamp.x - G.lamp.s*1.3 - rx, hx + hr + rx*0.98);
     const y = Math.max((G.awn ? G.awn.y1 + G.awn.drop : 0) + ry + 2*u, hy - ry*0.35);
     return { x, y, rx, ry, head:{ x:hx + hr*0.6, y:hy } };
   }
