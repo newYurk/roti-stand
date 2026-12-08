@@ -50,6 +50,16 @@ const GUEST_WATCH_S = 2.2;                             // сколько она 
 const GUEST_PALE_N = 48, GUEST_PALE_IN = 0.1, GUEST_PALE_TIE = 0.01;   // точки по краю; насколько внутрь брать цвет; равные — ближе к ней
 const GUEST_HAND = { x:0.73, y:0.93 };                 // где на картинке 2 её стучащий кулак (доли рамки картинки) — оттуда идёт рука
 const GUEST_GIFT = { nod:"bananas", crunch:"jam" };
+// Сборка 124 (свежий глаз 3: «ещё раз — 5/10: одни и те же шаги трижды, улучшать нечего»): у каждого роти Сом свой заказ —
+// "crunch" (румяное, с лучиками хруста) или "soft" (мягкое, бледное: снять, как только появилось кольцо). Так в Таиланде
+// и спрашивают у тележки: «กรอบไหม» — хрустящее? Заказ виден в её облаке (clarity.js). Угадал — сердце (answer "crunch",
+// как раньше «понравилось»), не угадал — улыбка (answer "nod"). Пара заказов меняется от вечера к вечеру (shelfN),
+// первый вечер — сначала хрустящее, как на вывеске. Решение Claude ⚑ (по её слову: «сами отвечайте»).
+const GUEST_ORDERS = [["crunch", "soft"], ["soft", "crunch"], ["crunch", "crunch"], ["soft", "soft"], ["soft", "crunch"], ["crunch", "soft"]];
+function guestOrder(i){
+  const n = typeof shelfN === "function" ? shelfN() : 1, k = i == null ? GST.answers.length : i;
+  return GUEST_ORDERS[(Math.max(1, n) - 1) % GUEST_ORDERS.length][Math.max(0, Math.min(1, k))];
+}
 const GUEST_FILES = [1, 2, 3, 4].map(i => `guest/som-${i}.png`);
 
 function guestFresh(){ return { v:GUEST_V, here:false, gone:false, knocked:false, answers:[], gifts:[], taken:0 }; }
@@ -198,6 +208,7 @@ function guestFrying(){ return EVE.ball && phase === "PAN" && !!dish && dish.mod
 function guestWantsFlip(){
   if(!guestFrying()) return false;
   const S = guestSides();
+  if(guestOrder() === "soft") return fryStep(S.top) < 1;          // сборка 124: мягкое — верху хватит «бледного»
   return fryStep(S.top) < 2 && guestVerdict(S.bottom, S.top, S.crisp) !== "crunch";
 }
 // Между стуками у готового конверта, пока она ждёт хруста: не садится и не складывает руки (картинка 2 без ударов).
@@ -232,16 +243,17 @@ function guestServe(client){
   const S = guestSides(), crisp = S.crisp;                 // то же число, что в карточке стенда (serve.crisp)
   const verdict = guestVerdict(S.bottom, S.top, crisp);   // #119: и сырой («raw») — её; что понравилось, показывает ответ
   const step = Math.max(guestStepOf(S.bottom), guestStepOf(S.top));
-  const answer = verdict === "crunch" ? "crunch" : "nod";
+  const want = guestOrder(), got = verdict === "crunch" ? "crunch" : "soft";
+  const answer = verdict !== "raw" && got === want ? "crunch" : "nod";   // сборка 124: «crunch» — угадал заказ (сердце)
   const ballNo = guestBallNo();
-  GST.answers.push({ ballNo, crisp, step, answer });
+  GST.answers.push({ ballNo, crisp, step, answer, want, got });
   GST.gifts.push(GUEST_GIFT[answer]);                      // подарок ложится на полку сразу: перезагрузка его не теряет
   if(typeof shelfGift === "function") shelfGift(GUEST_GIFT[answer]);   // полка шага 5: пополняет, а не добавляет
   GST.taken++; GST.knocked = true;                         // роти у неё: главный стук больше не нужен
   gWait = 0; gKnock = 0; panKnock = 0; gMain = false; gAnswer = GUEST_ANSWER_S;
   guestLog("serve", { crisp, crispWord:crispWord(crisp), step, bottom:cookWord(dishSideMean("cook", "contactWeights")),
     top:cookWord(dishSideMean("cook", "topWeights")), panSeconds:Math.round(dish.panTime || 0) });
-  guestLog("answer", { crisp, step, answer, verdict, gift:GUEST_GIFT[answer] });
+  guestLog("answer", { crisp, step, answer, verdict, want, got, gift:GUEST_GIFT[answer] });
   return "som";
 }
 function guestUpdate(dt){

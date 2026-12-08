@@ -319,12 +319,12 @@ test('D2', 'while Som waits for her roti the dog sleeps and does not take it: re
   return { summary: `serves ${h.serves().join(', ')}; night journal ${h.ngt().join(', ')}` };
 });
 
-test('D3', 'a whole evening by touches — Som, Som, the dog; three soft roti and two nods are a normal night: after the lid the frame shows three snapshots with who got each, the bananas on the shelf, the lump and no words; a reload opens the same frame; the lump starts the next evening clean', () => {
+test('D3', 'a whole evening by touches — Som, Som, the dog; three soft roti — evening 1 she wants crunch, then soft (build 124): a nod and a heart: after the lid the frame shows three snapshots with who got each, the bananas on the shelf, the lump and no words; a reload opens the same frame; the lump starts the next evening clean', () => {
   const h = night(); light(h);
   onPan(h); arrive(h); finish(h); serve(h, h.gs().som); sec(h, 5);
   assert.equal(h.ns().frame, false);
   nextBall(h); onPan(h); finish(h); serve(h, h.gs().som); sec(h, 5);
-  assert.deepEqual(h.g().answers.map(a => a.answer), ['nod', 'nod'], 'two soft roti: two nods');
+  assert.deepEqual(h.g().answers.map(a => a.answer), ['nod', 'crunch'], 'two soft roti: a nod (she wanted crunch), a heart (she wanted soft; build 124)');
   nextBall(h); assert.equal(h.ns().wants, true);
   onPan(h); finish(h); serve(h, h.ns().dog); sec(h, 3);
   assert.deepEqual(h.serves(), ['som', 'som', 'dog']);
@@ -332,12 +332,12 @@ test('D3', 'a whole evening by touches — Som, Som, the dog; three soft roti an
   endEvening(h); h.frames(3);
   const F = h.ns();
   assert.equal(F.frame, true); assert.deepEqual(F.cards.map(c => c.to), ['som', 'som', 'dog']);
-  assert.deepEqual(F.gifts, ['bananas', 'bananas'], 'the shelf holds what she left');
+  assert.deepEqual(F.gifts, ['bananas', 'jam'], 'the shelf holds what she left');
   assert.equal(h.run('eveningLive("")'), '', 'the night frame has no words'); assert.equal(h.run('eveningLive("Разрезов")'), '');
   assert.equal(F.pose, 0, 'the dog sleeps'); assert.equal(h.run('fryHold'), true);
   assert.deepEqual(h.ngt().slice(-1), ['frame:lid']);
   const row = h.J('gestures.filter(g=>g.kind==="night").at(-1)');
-  assert.deepEqual(row.to, ['som', 'som', 'dog']); assert.deepEqual(row.gifts, ['bananas', 'bananas']);
+  assert.deepEqual(row.to, ['som', 'som', 'dog']); assert.deepEqual(row.gifts, ['bananas', 'jam']);
   h.tick(3, 1 / 60, true); assert.equal(h.run('loopErrs'), 0);
   // touches elsewhere do nothing; the notebook still opens
   tap(h, h.spots().bowl); tap(h, h.spots().lamp); tap(h, h.ns().dog); tap(h, F.cards[1]);
@@ -346,7 +346,7 @@ test('D3', 'a whole evening by touches — Som, Som, the dog; three soft roti an
   const r = reloadD(h); r.frames(3);
   assert.equal(r.eve().over, true); assert.equal(r.eve().lamp, false);
   const R = r.ns();
-  assert.equal(R.frame, true); assert.deepEqual(R.cards.map(c => c.to), ['som', 'som', 'dog']); assert.deepEqual(R.gifts, ['bananas', 'bananas']);
+  assert.equal(R.frame, true); assert.deepEqual(R.cards.map(c => c.to), ['som', 'som', 'dog']); assert.deepEqual(R.gifts, ['bananas', 'jam']);
   assert.equal(r.run('eveningLive("")'), ''); assert.equal(r.NGT().dog, 1);
   assert.deepEqual(r.J('nightExport().events.map(e=>e.event+(e.how?":"+e.how:""))').slice(-2), ['frame:lid', 'frame:load']);
   r.tick(3, 1 / 60, true); assert.equal(r.run('loopErrs'), 0);
