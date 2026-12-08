@@ -153,6 +153,10 @@ function serve(h, to) {
 // ── guest helpers ─────────────────────────────────────────────────────────────────────────────
 function guest(opts) {
   const h = evening(opts);
+  // build 124: her orders change by evening (guest.js guestOrder, by shelfN; shelf.js is not loaded here). The checks
+  // before 124 assume she always wants it crunchy — pin evening 3 (crunch, crunch) unless a check asks for the real
+  // schedule (opts.orders, G13).
+  if (!(opts && opts.orders)) h.run('globalThis.shelfN = () => 3');
   h.g = () => h.J('GST');
   h.gs = () => h.J('guestSpots()');
   h.gev = () => h.J('gestures.filter(g=>g.kind==="guest").map(g=>g.event)');
@@ -722,7 +726,7 @@ test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until t
   for (const [w, hh] of [[390, 844], [375, 667]]) {
     const h = guest({ w, hh });
     assert.equal(h.run('clarityGoalOn()'), true, 'a fresh evening: the goal sign is up');
-    assert.deepEqual(h.J('clarityGoalLines()'), ['Испеки 3 роти:', 'два — тёте Сом, одно — псу.', 'Сом любит румяное и хрустящее.'], 'build 118: the sign says whose each roti is');
+    assert.deepEqual(h.J('clarityGoalLines()'), ['Испеки 3 роти:', 'два — тёте Сом, одно — псу.', 'Какое она хочет — смотри в облаке.'], 'build 118: the sign says whose each roti is (124: and where to see which one she wants)');
     h.tick(2, 1 / 60, true); const box = h.J('claritySpots().goalBox');
     assert.ok(box && box.x >= 0 && box.x + box.w <= w && box.y > 0, `the sign is inside the screen (${JSON.stringify(box)})`);
     light(h); onPan(h);
@@ -756,6 +760,39 @@ test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until t
     assert.equal(h.run('loopErrs'), 0); assert.deepEqual(h.errors, []);
     out.push(`${w}×${hh}: sign ${Math.round(box.w)}×${Math.round(box.h)} (${box.rows} rows), cloud ${Math.round(2 * B.rx)}×${Math.round(2 * B.ry)} at ${Math.round(B.x)},${Math.round(B.y)}`);
   }
+  return { summary: out.join(' · ') };
+});
+
+test('G13', 'build 124 — her orders: evening 1 she wants crunch, then soft (the cloud draws which); a pale roti for the crunch order → a smile, bananas, her answer cloud draws the pale one; with a soft order a pale top is enough (no knock to flip); a crisp roti for the soft order → a smile; evening 2 starts soft — a pale roti → heart and jam; the pair changes by evening and repeats after six', () => {
+  const out = [];
+  const h = guest({ orders: true }); light(h); onPan(h); arrive(h);
+  assert.equal(h.run('guestOrder()'), 'crunch', 'evening 1, the first roti: crunch');
+  assert.equal(h.run('clarityOrder("want")'), 'crunch', 'the waiting cloud draws a crisp roti');
+  finish(h, 0); serve(h, h.gs().som); sec(h, 0.5);
+  let a = h.g().answers[0];
+  assert.deepEqual([a.want, a.got, a.answer], ['crunch', 'soft', 'nod'], 'a pale roti for a crunch order: a smile');
+  assert.equal(h.run('clarityOrder(clarityWish())'), 'soft', 'her answer cloud draws the pale roti she got');
+  assert.equal(h.grows().at(-1).want, 'crunch'); assert.equal(h.grows().at(-1).got, 'soft');
+  sec(h, 3);
+  assert.equal(h.run('clarityWish()'), 'more'); assert.equal(h.run('guestOrder()'), 'soft', 'the second roti: soft');
+  assert.equal(h.run('clarityOrder("more")'), 'soft', 'the cloud draws a pale roti');
+  nextBall(h); onPan(h); envelope(h);
+  cookSides(h, 0.3, 0.1); h.frames(2);   // script: the steel side «приготовленное», the top «бледное»
+  assert.equal(h.run('guestWantsFlip()'), false, 'soft: a pale top is enough — nothing to knock about');
+  finish(h, 7.2); serve(h, h.gs().som);
+  a = h.g().answers[1];
+  assert.deepEqual([a.want, a.got, a.answer], ['soft', 'crunch', 'nod'], 'a crisp roti for a soft order: a smile');
+  assert.deepEqual(h.g().gifts, ['bananas', 'bananas']);
+
+  const m = guest({ orders: true }); m.run('globalThis.shelfN = () => 2'); light(m); onPan(m); arrive(m);
+  assert.equal(m.run('guestOrder()'), 'soft', 'evening 2 starts soft');
+  finish(m, 0); serve(m, m.gs().som);
+  a = m.g().answers[0];
+  assert.deepEqual([a.want, a.got, a.answer], ['soft', 'soft', 'crunch'], 'a pale roti for a soft order: a heart');
+  assert.deepEqual(m.g().gifts, ['jam']); assert.equal(m.pic(), 4, 'the happy picture');
+  const pairs = m.J('[1,2,3,4,5,6,7].map(n=>{globalThis.shelfN=()=>n;return guestOrder(0)+"/"+guestOrder(1)})');
+  assert.deepEqual(pairs, ['crunch/soft', 'soft/crunch', 'crunch/crunch', 'soft/soft', 'soft/crunch', 'crunch/soft', 'crunch/soft']);
+  out.push(`orders by evening: ${pairs.slice(0, 6).join(', ')}`);
   return { summary: out.join(' · ') };
 });
 

@@ -3,7 +3,8 @@
    чего запоминать, не запоминать, почему она продолжает стоять, когда ей дали»). Решение Claude ⚑ (по её слову).
    Грузится после cues.js, до shape.js; только рисует и ничего не меняет в ходе вечера.
    1. Вывеска цели: бумажный ярлык там, где потом встанет Сом, — «Испеки 3 роти. Тётя Сом любит румяное и
-      хрустящее.» Висит с начала вечера, пока из миски не взят первый шарик.
+      хрустящее.» Висит с начала вечера, пока из миски не взят первый шарик. (Сборка 124: третья строка — «Какое она
+      хочет — смотри в облаке»: заказ у каждого роти свой, guest.js guestOrder.)
    2. Облако над Сом (сама она по-прежнему без слов): пока ждёт — золотое роти с хрустом-лучиками; ответила —
       сердце и банка варенья (хруст) или улыбка и бананы (кивок), то, что ложится на полку; ждёт второе — роти
       и «+1»: видно, зачем она осталась. После второго она машет и уходит (guest.js: guestLeaving).
@@ -53,9 +54,9 @@ function clarityLidOn(){
 }
 // Сборка 118 (свежий глаз: «зачем 3 роти, если Сом берёт два, и кому третье?»): на вывеске — кому каждое.
 function clarityGoalLines(){
-  return [`Испеки ${typeof EVE_BALLS === "number" ? EVE_BALLS : 3} роти:`, "два — тёте Сом, одно — псу.", "Сом любит румяное и хрустящее."];
+  return [`Испеки ${typeof EVE_BALLS === "number" ? EVE_BALLS : 3} роти:`, "два — тёте Сом, одно — псу.", "Какое она хочет — смотри в облаке."];
 }
-// Что сейчас в облаке над Сом: "want" — хочет хрустящее; "more" — хочет ещё одно; "crunch"/"nod" — ответ; null — облака нет.
+// Что сейчас в облаке над Сом: "want" — хочет роти (какое — guestOrder, сборка 124); "more" — хочет ещё одно; "crunch"/"nod" — ответ (угадал заказ / нет); null — облака нет.
 function clarityWish(){
   if(clarityQuiet() || typeof GST === "undefined" || !GST.here) return null;
   if(gAnswer > 0){ const a = GST.answers[GST.answers.length - 1]; return a ? a.answer : null; }
@@ -136,7 +137,8 @@ function clarityBlob(g, x, y, rx, ry, fill){
   else { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, Math.max(.5, rx), Math.max(.5, ry), 0, 0, Math.PI*2); g.fill(); }
 }
 // Облако (пиксели холста; B — где и куда хвостик, wish — что в нём). Общее у Сом и у пса (сборка 118).
-function clarityCloud(g, sx, sy, G, B, wish, flash){
+// order — какое роти: "soft" — бледное, иначе румяное с лучиками (сборка 124: заказ Сом и то, что она получила).
+function clarityCloud(g, sx, sy, G, B, wish, flash, order){
   const u = G.u, k = u*sx;
   const t = typeof performance !== "undefined" ? performance.now()/1000 : 0, bob = Math.sin(t*2.4)*1.5*u;
   const pulse = flash > 0 ? 1 + 0.10*Math.abs(Math.sin(flash*Math.PI*3)) : 1;      // ненарезанный роти ей: облако вздрагивает
@@ -153,7 +155,7 @@ function clarityCloud(g, sx, sy, G, B, wish, flash){
   g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, Math.PI*2); g.stroke();
   const sc = B.rx/(46*u);                                   // облако пса меньше — рисунок в нём тоже (46 — rx облака Сом, CSS px)
   if(wish === "flip"){ clarityRoti(g, X - 14*k*sc, Y, k*sc*1.15, t, 0, false); clarityFlipArrow(g, X + 24*k*sc, Y, 12*k*sc, t); }
-  if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k*sc : 0), Y, k*sc*(wish === "more" ? 1.2 : 1.5), t, flash);
+  if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k*sc : 0), Y, k*sc*(wish === "more" ? 1.2 : 1.5), t, flash, order === "soft");
   if(wish === "more"){
     g.fillStyle = CLARITY_INK; g.font = `${(18*k*sc).toFixed(1)}px ${CLARITY_FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText("+1", X + 29*k*sc, Y + 1*k);
@@ -162,14 +164,21 @@ function clarityCloud(g, sx, sy, G, B, wish, flash){
   // подарок не рисуется здесь, а летит от неё на полку (shelf.js, дугой). Хруст — широкая улыбка и сердце, кивок — улыбка.
   // сборка 122 (проверка свежим глазом 2: «румяное и хрустящее» нигде не проверяется): в ответе — КАКОЕ роти она получила.
   // хруст — румяное с лучиками и сердце; кивок — бледное и простая улыбка.
-  if(wish === "crunch"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, false); clarityHeart(g, X + 21*k*sc, Y + 1*k, 12*k*sc); }
-  if(wish === "nod"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, true); claritySmile(g, X + 21*k*sc, Y + 1*k, 12*k*sc, false); }
+  // сборка 124: «crunch» — угадал её заказ (сердце), «nod» — не угадал (улыбка); роти — то, что она получила (order).
+  if(wish === "crunch"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, order === "soft"); clarityHeart(g, X + 21*k*sc, Y + 1*k, 12*k*sc); }
+  if(wish === "nod"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, order !== "crunch"); claritySmile(g, X + 21*k*sc, Y + 1*k, 12*k*sc, false); }
   g.restore();
   return { ...B, wish };
 }
 function clarityBubble(g, sx, sy, G){
   const wish = clarityWish(); if(!wish) return null;
-  return clarityCloud(g, sx, sy, G, clarityBubbleAt(G), wish, wish === "want" || wish === "more" ? clarityFlashK() : 0);
+  return clarityCloud(g, sx, sy, G, clarityBubbleAt(G), wish, wish === "want" || wish === "more" ? clarityFlashK() : 0, clarityOrder(wish));
+}
+// Сборка 124: какое роти рисовать в облаке Сом — её заказ, пока ждёт; полученное, пока отвечает.
+function clarityOrder(wish){
+  if(wish === "want" || wish === "more" || wish === "flip") return typeof guestOrder === "function" ? guestOrder() : "crunch";
+  const a = typeof GST !== "undefined" ? GST.answers[GST.answers.length - 1] : null;
+  return a && a.got ? a.got : (wish === "crunch" ? "crunch" : "soft");   // старые сохранения без got: как в сборке 122
 }
 // ─────────────────────────── облако над псом (сборка 118): третье роти — его
 // Над его головой, правее, меньше облака Сом. Пока ест — сердце.

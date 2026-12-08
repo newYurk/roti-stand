@@ -299,10 +299,10 @@ test('S1', 'evening 1 → night → lump → evening 2 by touches: n is 2, the s
   assert.deepEqual(h.g().answers.map(a => a.answer), ['nod']);
   assert.equal(h.SHF().bananas, 2, 'her bananas are a bunch for two roti'); assert.equal(h.shelfDrawn().bananas, 2);
   sec(h, 6); if (h.n().open) tap(h, h.n().leftPage);
-  // ball 2: fried to «приготовленное» → crunch → jam
-  // build 79: crunch needs BOTH sides «приготовленное» — fold, fry, flip, fry the second side
-  nextBall(h); onPan(h); envelope(h); until(h, 'guestCookStep()>=2'); h.frames(2); until(h, 'gKnock<=0'); flick(h, 700); assert.equal(h.run('dish.flips'), 1);
-  until(h, 'guestCookStep()>=2'); h.frames(2); until(h, 'gKnock<=0'); finish(h); serve(h, h.gs().som);
+  // ball 2: build 124 — on evening 1 her second order is SOFT (guest.js guestOrder): a short fry, the pale roti she
+  // asked for → a heart ("crunch") → jam. (Before 124 this ball was fried crisp on both sides with a flip.)
+  assert.equal(h.run('guestOrder()'), 'soft', 'evening 1, the second roti: soft');
+  nextBall(h); onPan(h); finish(h); serve(h, h.gs().som);
   assert.deepEqual(h.g().answers.map(a => a.answer), ['nod', 'crunch']);
   assert.equal(h.SHF().jam, 3); assert.equal(h.SHF().jar, true);
   sec(h, 6); if (h.n().open) tap(h, h.n().leftPage);

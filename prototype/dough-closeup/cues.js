@@ -64,7 +64,7 @@ function cueWants(){
     const b = dishSideMean("cook", "contactWeights"), t = dishSideMean("cook", "topWeights"), v = fryVerdict(b, t, +dishCrisp.toFixed(1));
     // Сборка 123 (свежий глаз 3: «всё получило одинаковое сердечко — улучшать нечего»): «можно снимать» — уже когда
     // обе стороны хотя бы «бледные» (съедобно: Сом кивнёт), а хруст, который она любит, виден отдельно — лучики
-    // хруста вокруг роти на таве, те же, что в её облаке. Снял по кольцу без лучиков — кивок; дождался лучиков — сердце.
+    // хруста вокруг роти на таве, те же, что в её облаке. Снял по кольцу без лучиков — мягкое, дождался лучиков — хрустящее; сердце — если это то, что она заказала (сборка 124).
     const lo = Math.min(fryStep(b), fryStep(t)), crunch = v === "crunch", take = crunch || lo >= 1;
     cueFry = { at:now, faces:dish.faces, v:{ steam:true, take, crunch, flip:!take && fryStep(b) >= 2 && fryStep(t) < 2 } };
   }
