@@ -59,6 +59,7 @@ function nbLoad(){
   const snap = x => x && (x.to === "som" || x.to === "counter" || x.to === "dog")
     ? { to:x.to, img:typeof x.img === "string" && x.img.startsWith("data:image/") ? x.img : null, crisp:+x.crisp || 0, step:Math.round(+x.step) || 0, ts:x.ts,
       ...(x.answer === "nod" || x.answer === "crunch" ? { answer:x.answer } : {}),
+      ...(x.want === "crunch" || x.want === "soft" ? { want:x.want } : {}),
       ...(typeof x.ph === "string" && NB_PHASES.includes(x.ph) ? { ph:x.ph } : {}) } : null;
   // n — номер вечера (shelf.js, шаг 5): по нему ночной кадр находит «вчера». Пока идёт вечер, страниц на одну
   // больше: семь оконченных и сегодняшняя.
@@ -130,9 +131,9 @@ function notebookSnap(to){
   if(!NB.cur){ NB.evenings.push({ ts:new Date().toISOString(), ...(typeof shelfN === "function" ? { n:shelfN() } : {}), snaps:[] }); NB.cur = true; }
   const ev = NB.evenings[NB.evenings.length - 1];
   const stepOf = typeof guestStepOf === "function" ? guestStepOf : () => 0;
-  let step = 0, answer;
+  let step = 0, answer, want;
   try{ step = Math.max(stepOf(dishSideMean("cook", "contactWeights")), stepOf(dishSideMean("cook", "topWeights"))); }catch(e){}
-  if(to === "som" && typeof GST !== "undefined" && GST.answers.length){ const a = GST.answers[GST.answers.length - 1]; step = Math.max(step, a.step || 0); answer = a.answer; }
+  if(to === "som" && typeof GST !== "undefined" && GST.answers.length){ const a = GST.answers[GST.answers.length - 1]; step = Math.max(step, a.step || 0); answer = a.answer; want = a.want; }
   to = to === "som" || to === "dog" ? to : "counter";       // «dog» — шаг 4 (night.js): роти ушёл псу
   const snap = { to, img, crisp:+(+dishCrisp || 0).toFixed(1), step, ts:new Date().toISOString() };
   // сборка 108: фаза дня, в которой роти подан, — её место рисует карточка роти (postcard.js). В облике мелками это
@@ -142,6 +143,7 @@ function notebookSnap(to){
     if(NB_PHASES.includes(ph)) snap.ph = ph;
   }
   if(to === "som" && (answer === "nod" || answer === "crunch")) snap.answer = answer;   // лицо ответа (сборка 80)
+  if(to === "som" && (want === "crunch" || want === "soft")) snap.want = want;          // её заказ (сборка 126)
   ev.snaps.push(snap);
   while(ev.snaps.length > NB_PER_EVENING) ev.snaps.shift();
   nbQuiet = NB_QUIET_S;
@@ -352,17 +354,24 @@ function nbPic(url){
 // Метка «кто съел»: маленькая Сом (как её заглушка у стойки), морда пса (шаг 4) или стойка с роти.
 // Для роти, отданного Сом, под снимком — лицо её ответа (answer "nod"/"crunch"): кивок (ровный рот,
 // голова чуть наклонена) или хруст (глаза закрыты, крошки). Без ответа (старое сохранение) — прежняя метка.
-function nbMark(g, sx, sy, to, x, y, u, answer){
+// Сборка 126 (свежий глаз 4: «тетрадь не хранит, что она хотела»): у лица Сом — значок её заказа: румяное роти с
+// лучиками или бледное (тот же рисунок, что в её облаке, clarity.js clarityRoti). Лицо рядом говорит, попал ли.
+function nbWant(g, sx, sy, x, y, u, want){
+  if((want !== "crunch" && want !== "soft") || typeof clarityRoti !== "function") return;
+  const t = typeof performance !== "undefined" ? performance.now()/1000 : 0;
+  try{ clarityRoti(g, (x - 19*u)*sx, (y + 15*u)*sy, 0.55*u*sx, t, 0, want === "soft"); }catch(e){}
+}
+function nbMark(g, sx, sy, to, x, y, u, answer, want){
   const ell = (cx, cy, rx, ry, fill) => { g.fillStyle = fill; g.beginPath(); g.ellipse(cx*sx, cy*sy, rx*sx, ry*sy, 0, 0, Math.PI*2); g.fill(); };
   if(to === "som"){
     const face = answer === "nod" || answer === "crunch" ? answer : null;
     // облик мелками: та же Сом, что у стойки (crayonSom) — по плечи, лицо её ответа; иначе прежняя плоская метка
     const art = typeof guestArtHead === "function" ? guestArtHead(face === "crunch" ? 4 : face === "nod" ? 3 : 1) : null;
-    if(art){ const H = 38*u, W = H*1.1; g.drawImage(art, (x - W/2)*sx, (y - 16*u)*sy, W*sx, H*sy); return; }   // сборка 119: голова с картинки Draw Things
+    if(art){ const H = 38*u, W = H*1.1; g.drawImage(art, (x - W/2)*sx, (y - 16*u)*sy, W*sx, H*sy); nbWant(g, sx, sy, x, y, u, want); return; }   // сборка 119: голова с картинки Draw Things
     if(typeof guestCrayon === "function" && guestCrayon() && g.getTransform){
       const t = g.getTransform(), k = Math.hypot(t.a, t.b) || 1, H = 38*u, W = H*1.1;
       const im = crayonSom(face === "crunch" ? 4 : face === "nod" ? 3 : 1, Math.max(8, Math.round(W*sx*k/4)*4), 0, 0);
-      if(im){ g.drawImage(im, (x - W/2)*sx, (y - 16*u)*sy, W*sx, H*sy); return; }
+      if(im){ g.drawImage(im, (x - W/2)*sx, (y - 16*u)*sy, W*sx, H*sy); nbWant(g, sx, sy, x, y, u, want); return; }
     }
     const stroke = (pts, w, color) => {
       g.strokeStyle = color; g.lineWidth = Math.max(1, w*u*sx); g.lineCap = "round"; g.beginPath();
@@ -468,7 +477,7 @@ function notebookDraw(g, sx, sy, G){
       box(C.x + q, C.y + q, C.s - 2*q, C.s - 2*q, "#3a2c1e");
       g.fillStyle = "#c9a15a"; g.beginPath(); g.ellipse((C.x + C.s/2)*sx, (C.y + C.s/2)*sy, C.s*0.30*sx, C.s*0.28*sy, 0, 0, Math.PI*2); g.fill();
     }
-    nbMark(g, sx, sy, s.to, C.mx, C.my, u, s.answer);
+    nbMark(g, sx, sy, s.to, C.mx, C.my, u, s.answer, s.want);
   });
   // стрелки «листать» — только туда, где есть вечер
   g.fillStyle = NB_INK;
