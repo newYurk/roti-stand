@@ -201,6 +201,11 @@ function pcSticker(g, snap, CR){
     try{ if(CR) pcRough(g, () => nbMark(g, 1, 1, to, 0, dy, u, snap.answer)); else nbMark(g, 1, 1, to, 0, dy, u, snap.answer); }catch(e){}
     g.restore();
   }
+  // сборка 126: значок её заказа (румяное с лучиками / бледное) — поверх края кружка, слева снизу: внутри кружка его
+  // срезал бы clip. Лицо в кружке говорит, попал ли.
+  if(snap.to === "som" && (snap.want === "crunch" || snap.want === "soft") && typeof clarityRoti === "function"){
+    try{ clarityRoti(g, -MR*0.80, MR*0.70, MR*0.03, 0, 0, snap.want === "soft"); }catch(e){}
+  }
   g.save(); g.globalAlpha = 0.85; g.strokeStyle = "#a07a4a"; g.lineWidth = 1.7; g.stroke(pcRing(0, 0, MR - 1.2, CR ? 0.6 : 0, 0.9)); g.restore();
 }
 // Рисует карточку снимка в холст 1080×1350 тем, что уже загружено (шрифт, картинка места, снимок).
@@ -318,7 +323,7 @@ function pcMiniPaint(g, snap, w, h, o){
 // Готовый холст маленькой открытки: w, h — CSS px, k — пикселей холста на CSS px.
 function pcMiniGet(snap, w, h, k, o){
   const p = snap.img ? pcPic(snap.img) : null, text = o.plain ? "" : pcTime(snap.ts), font = !text || pcFontReady(text);
-  const key = [snap.ts, snap.to, snap.answer || "", snap.img ? snap.img.length : 0, w.toFixed(1), h.toFixed(1), k.toFixed(3), o.seed || 0, o.plain ? 1 : 0,
+  const key = [snap.ts, snap.to, snap.answer || "", snap.want || "", snap.img ? snap.img.length : 0, w.toFixed(1), h.toFixed(1), k.toFixed(3), o.seed || 0, o.plain ? 1 : 0,
     (o.veil || 0).toFixed(2), o.pin ? 1 : 0, o.tape ? 1 : 0, o.shadow || "", !p || p.ok ? 1 : 0, font ? 1 : 0, pcCrayon() ? 1 : 0].join("|");
   let e = pcMinis.get(key);
   if(e) return e;
