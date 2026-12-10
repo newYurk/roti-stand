@@ -763,7 +763,7 @@ test('G12', 'build 117 (clarity, playtest 01.12) — the goal sign hangs until t
   return { summary: out.join(' · ') };
 });
 
-test('G13', 'build 124 — her orders: evening 1 she wants crunch, then soft (the cloud draws which); a pale roti for the crunch order → a smile, bananas, her answer cloud draws the pale one; with a soft order a pale top is enough (no knock to flip); a crisp roti for the soft order → a smile; evening 2 starts soft — a pale roti → heart and jam; the pair changes by evening and repeats after six', () => {
+test('G13', 'build 124 — her orders: evening 1 she wants crunch, then soft (the cloud draws which); a pale roti for the crunch order → a miss («м-м»), bananas, her answer cloud draws the crisp one she wanted (125); with a soft order a pale top is enough (no knock to flip); a crisp roti for the soft order → a smile; evening 2 starts soft — a pale roti → heart and jam; the pair changes by evening and repeats after six', () => {
   const out = [];
   const h = guest({ orders: true }); light(h); onPan(h); arrive(h);
   assert.equal(h.run('guestOrder()'), 'crunch', 'evening 1, the first roti: crunch');
@@ -771,7 +771,7 @@ test('G13', 'build 124 — her orders: evening 1 she wants crunch, then soft (th
   finish(h, 0); serve(h, h.gs().som); sec(h, 0.5);
   let a = h.g().answers[0];
   assert.deepEqual([a.want, a.got, a.answer], ['crunch', 'soft', 'nod'], 'a pale roti for a crunch order: a smile');
-  assert.equal(h.run('clarityOrder(clarityWish())'), 'soft', 'her answer cloud draws the pale roti she got');
+  assert.equal(h.run('clarityOrder(clarityWish())'), 'crunch', 'build 125: a miss — her answer cloud draws the crisp roti she WANTED (and «м-м»)');
   assert.equal(h.grows().at(-1).want, 'crunch'); assert.equal(h.grows().at(-1).got, 'soft');
   sec(h, 3);
   assert.equal(h.run('clarityWish()'), 'more'); assert.equal(h.run('guestOrder()'), 'soft', 'the second roti: soft');

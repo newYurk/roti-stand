@@ -154,7 +154,9 @@ function clarityCloud(g, sx, sy, G, B, wish, flash, order){
   g.strokeStyle = "rgba(58,42,36,0.55)"; g.lineWidth = Math.max(1, 1.6*k);
   g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, Math.PI*2); g.stroke();
   const sc = B.rx/(46*u);                                   // облако пса меньше — рисунок в нём тоже (46 — rx облака Сом, CSS px)
-  if(wish === "flip"){ clarityRoti(g, X - 14*k*sc, Y, k*sc*1.15, t, 0, false); clarityFlipArrow(g, X + 24*k*sc, Y, 12*k*sc, t); }
+  // сборка 125 (свежий глаз 4: «подсказка переворота нарисована хрустящим значком — кажется, она передумала»): в облаке
+  // переворота — роти её заказа (мягкое — бледное), стрелка рядом.
+  if(wish === "flip"){ clarityRoti(g, X - 14*k*sc, Y, k*sc*1.15, t, 0, order === "soft"); clarityFlipArrow(g, X + 24*k*sc, Y, 12*k*sc, t); }
   if(wish === "want" || wish === "more") clarityRoti(g, X - (wish === "more" ? 14*k*sc : 0), Y, k*sc*(wish === "more" ? 1.2 : 1.5), t, flash, order === "soft");
   if(wish === "more"){
     g.fillStyle = CLARITY_INK; g.font = `${(18*k*sc).toFixed(1)}px ${CLARITY_FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
@@ -166,7 +168,9 @@ function clarityCloud(g, sx, sy, G, B, wish, flash, order){
   // хруст — румяное с лучиками и сердце; кивок — бледное и простая улыбка.
   // сборка 124: «crunch» — угадал её заказ (сердце), «nod» — не угадал (улыбка); роти — то, что она получила (order).
   if(wish === "crunch"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, order === "soft"); clarityHeart(g, X + 21*k*sc, Y + 1*k, 12*k*sc); }
-  if(wish === "nod"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, order !== "crunch"); claritySmile(g, X + 21*k*sc, Y + 1*k, 12*k*sc, false); }
+  // сборка 125 (свежий глаз 4: «провал выглядит как успех — улыбка читается как „понравилось“»): не угадал — в облаке
+  // роти, которое она ХОТЕЛА, и ровный рот «м-м»: «я просила вот такое». Сердце — только за попадание.
+  if(wish === "nod"){ clarityRoti(g, X - 16*k*sc, Y, k*sc*1.0, t, 0, order !== "crunch"); clarityMeh(g, X + 21*k*sc, Y + 1*k, 12*k*sc); }
   g.restore();
   return { ...B, wish };
 }
@@ -178,6 +182,7 @@ function clarityBubble(g, sx, sy, G){
 function clarityOrder(wish){
   if(wish === "want" || wish === "more" || wish === "flip") return typeof guestOrder === "function" ? guestOrder() : "crunch";
   const a = typeof GST !== "undefined" ? GST.answers[GST.answers.length - 1] : null;
+  if(a && wish === "nod" && a.want) return a.want;                       // сборка 125: промах — рисуем, что она хотела
   return a && a.got ? a.got : (wish === "crunch" ? "crunch" : "soft");   // старые сохранения без got: как в сборке 122
 }
 // ─────────────────────────── облако над псом (сборка 118): третье роти — его
@@ -285,6 +290,13 @@ function clarityHeart(g, x, y, r){
   q.moveTo(0, r*0.9); q.bezierCurveTo(-r*1.3, -r*0.1, -r*0.7, -r*1.1, 0, -r*0.4); q.bezierCurveTo(r*0.7, -r*1.1, r*1.3, -r*0.1, 0, r*0.9);
   if(p && typeof crayonFillPath === "function" && typeof crayonOn !== "undefined" && crayonOn) crayonFillPath(g, p, "#c8432f", -r*1.3, -r*1.1, r*2.6, r*2);
   else { g.fillStyle = "#c8432f"; p ? g.fill(p) : g.fill(); }
+  g.restore();
+}
+// Сборка 125: «м-м» — не то, что просила: глаза точками, рот ровной чертой, чуть вниз к краю.
+function clarityMeh(g, x, y, r){
+  g.save(); g.strokeStyle = CLARITY_INK; g.lineWidth = Math.max(1, r*0.22); g.lineCap = "round"; g.fillStyle = CLARITY_INK;
+  g.beginPath(); g.moveTo(x - r*0.55, y + r*0.12); g.lineTo(x + r*0.55, y + r*0.26); g.stroke();
+  for(const s of [-1, 1]){ g.beginPath(); g.ellipse(x + s*r*0.38, y - r*0.45, r*0.12, r*0.16, 0, 0, Math.PI*2); g.fill(); }
   g.restore();
 }
 function claritySmile(g, x, y, r, big){
